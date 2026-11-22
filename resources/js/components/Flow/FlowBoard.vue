@@ -712,7 +712,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="containerRef" class="relative mx-auto flex w-full max-w-[560px] items-center justify-center">
+    <div ref="containerRef" class="relative mx-auto flex w-full max-w-140 items-center justify-center">
         <canvas
             ref="canvasRef"
             class="block rounded-2xl border-2 shadow-lg transition-colors"

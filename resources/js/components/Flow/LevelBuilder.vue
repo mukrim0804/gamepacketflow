@@ -446,7 +446,7 @@ function playPublishedLevel() {
             <!-- Right Interactive Editor Grid -->
             <div class="flex flex-col items-center justify-center rounded-2xl border border-paper-border bg-paper-card p-5 shadow-xs dark:border-carbon-border dark:bg-carbon-card lg:col-span-7">
                 <div
-                    class="grid w-full max-w-[440px] gap-1.5 rounded-2xl border-2 border-paper-border bg-paper-soft p-2.5 dark:border-carbon-border dark:bg-carbon"
+                    class="grid w-full max-w-110 gap-1.5 rounded-2xl border-2 border-paper-border bg-paper-soft p-2.5 dark:border-carbon-border dark:bg-carbon"
                     :style="{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }"
                 >
                     <template v-for="r in gridSize" :key="`r-${r}`">

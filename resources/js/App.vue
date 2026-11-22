@@ -116,7 +116,7 @@ onMounted(() => {
     <div class="min-h-screen bg-paper text-stone-900 transition-colors duration-200 dark:bg-carbon dark:text-stone-100">
         <!-- Sticky Top Toolbar -->
         <header class="sticky top-0 z-30 border-b border-paper-border bg-paper-card/95 backdrop-blur-md dark:border-carbon-border dark:bg-carbon-card/95">
-            <div class="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+            <div class="mx-auto flex max-w-390 flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
                 <!-- Brand -->
                 <div class="flex items-center gap-3">
                     <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-signal text-white shadow-sm shadow-orange-900/20">
@@ -226,7 +226,7 @@ onMounted(() => {
                             title="Klik untuk ganti nama di Leaderboard"
                         >
                             <User class="h-3.5 w-3.5 text-signal dark:text-orange-400" />
-                            <span class="max-w-[96px] truncate">{{ store.playerName }}</span>
+                            <span class="max-w-24 truncate">{{ store.playerName }}</span>
                         </button>
                     </div>
 
@@ -284,7 +284,7 @@ onMounted(() => {
         </header>
 
         <!-- Main Container -->
-        <main class="mx-auto max-w-[1560px] space-y-4 px-4 py-4 sm:px-6">
+        <main class="mx-auto max-w-390 space-y-4 px-4 py-4 sm:px-6">
             <!-- Collapsible 3-Step Guide Banner -->
             <GuideBanner />
 
@@ -397,7 +397,7 @@ onMounted(() => {
                             </button>
                         </div>
 
-                        <div class="max-h-[560px] space-y-1.5 overflow-y-auto pr-1">
+                        <div class="max-h-140 space-y-1.5 overflow-y-auto pr-1">
                             <button
                                 v-for="(lvl, index) in visibleLevelList"
                                 :key="lvl.share_code"
@@ -427,7 +427,7 @@ onMounted(() => {
                                         <span>{{ lvl.grid_size }}&times;{{ lvl.grid_size }}</span>
                                         <span>&middot;</span>
                                         <span
-                                            class="rounded border px-1 py-0.2 capitalize"
+                                            class="rounded border px-1 py-0.5 capitalize"
                                             :class="difficultyBadge(lvl.difficulty)"
                                         >
                                             {{ lvl.difficulty }}
@@ -519,7 +519,7 @@ onMounted(() => {
                         <!-- Coverage Progress Bar -->
                         <div class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-paper-soft dark:bg-carbon-soft">
                             <div
-                                class="h-full rounded-full bg-gradient-to-r from-signal via-amber-500 to-teal-600 transition-all duration-200"
+                                class="h-full rounded-full bg-linear-to-r from-signal via-amber-500 to-teal-600 transition-all duration-200"
                                 :style="{ width: `${store.progress.coveragePct}%` }"
                             />
                         </div>
