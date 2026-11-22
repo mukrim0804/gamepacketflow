@@ -1,0 +1,60 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+@source '../js/**/*.{js,vue}';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Tactile Studio Light (Warm Alabaster + Industrial Signal Orange + Graphite) */
+    --color-paper: #f4f0e8;
+    --color-paper-soft: #ebe5d9;
+    --color-paper-card: #fcfaf6;
+    --color-paper-border: #d8d0c2;
+    --color-carbon: #171513;
+    --color-carbon-card: #201d1a;
+    --color-carbon-soft: #292521;
+    --color-carbon-border: #3a342e;
+    --color-signal: #e04f16;
+    --color-signal-hover: #c9410d;
+}
+
+@layer base {
+    html,
+    body {
+        min-height: 100%;
+        background-color: #f4f0e8;
+        color: #1c1917;
+    }
+
+    html.dark,
+    html.dark body {
+        background-color: #141210;
+        color: #f5f0e8;
+    }
+}
+
+/* Tactile warm scrollbars */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(120, 113, 108, 0.35);
+    border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(120, 113, 108, 0.55);
+}
