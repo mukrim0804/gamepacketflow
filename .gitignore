@@ -12,6 +12,12 @@
 /.phpunit.cache
 /.vscode
 /.zed
+/deploy_cpanel
+*.zip
+*.tar.gz
+*.sql
+*.sqlite
+*.sqlite-journal
 /auth.json
 /node_modules
 /public/build
