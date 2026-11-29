@@ -134,4 +134,38 @@ class PacketFlowApiTest extends TestCase
         $shareCode = $goodRes->json('level.share_code');
         $this->assertTrue(Level::query()->where('share_code', $shareCode)->exists());
     }
+
+    public function test_secret_reset_route_and_password_protected_reset_api(): void
+    {
+        config(['packetflow.reset_password' => 'super-secret-123']);
+
+        // Secret /reset route renders app with openResetModal = true
+        $this->get('/reset')
+            ->assertOk()
+            ->assertSee('"openResetModal":true', false);
+
+        // Wrong password must return 403
+        $this->postJson('/api/admin/reset', [
+            'password' => 'wrong-pass',
+            'scope' => 'runs_only',
+        ])->assertStatus(403)->assertJsonPath('reset', false);
+
+        // Valid password wipes all runs & resets attempt/clear counters
+        $this->postJson('/api/admin/reset', [
+            'password' => 'super-secret-123',
+            'scope' => 'runs_only',
+        ])->assertOk()->assertJsonPath('reset', true);
+
+        $this->assertDatabaseCount('level_runs', 0);
+        $this->assertSame(0, Level::query()->where('share_code', 'PF-C001')->value('clears_count'));
+
+        // Factory reset re-seeds 12 campaign + 3 community + daily & demo runs
+        $this->postJson('/api/admin/reset', [
+            'password' => 'super-secret-123',
+            'scope' => 'factory_reset',
+        ])->assertOk()->assertJsonPath('reset', true);
+
+        $this->assertGreaterThan(0, \App\Models\LevelRun::query()->count());
+        $this->assertSame(12, Level::query()->where('category', 'campaign')->count());
+    }
 }

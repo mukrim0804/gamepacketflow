@@ -11,12 +11,14 @@ import {
     Copy,
     Cpu,
     Globe,
+    Infinity as InfinityIcon,
     Lightbulb,
     Moon,
     Pause,
     Play,
     RotateCcw,
     ShieldCheck,
+    Shuffle,
     Star,
     Sun,
     Terminal,
@@ -35,6 +37,7 @@ import GuideBanner from '@/components/Flow/GuideBanner.vue';
 import LeaderboardModal from '@/components/Flow/LeaderboardModal.vue';
 import VerifierInspector from '@/components/Flow/VerifierInspector.vue';
 import LevelBuilder from '@/components/Flow/LevelBuilder.vue';
+import ResetModal from '@/components/Flow/ResetModal.vue';
 
 const store = useGameStore();
 const cfg = window.__PACKETFLOW_CONFIG__ || {};
@@ -49,10 +52,17 @@ const visibleLevelList = computed(() => {
     return store.campaignLevels;
 });
 
+const isLastCampaignLevel = computed(() => {
+    if (store.mode !== 'campaign' || !store.currentLevel || store.isEndless) return false;
+    const idx = store.campaignLevels.findIndex((l) => l.share_code === store.currentLevel.share_code);
+    return idx !== -1 && idx === store.campaignLevels.length - 1;
+});
+
 const hasNextCampaign = computed(() => {
+    if (store.isEndless) return true;
     if (store.mode !== 'campaign' || !store.currentLevel) return false;
     const idx = store.campaignLevels.findIndex((l) => l.share_code === store.currentLevel.share_code);
-    return idx !== -1 && idx + 1 < store.campaignLevels.length;
+    return idx !== -1 && idx < store.campaignLevels.length;
 });
 
 function saveName() {
@@ -108,6 +118,9 @@ function handleBlocked(reason) {
 }
 
 onMounted(() => {
+    if (cfg.openResetModal) {
+        store.resetModalOpen = true;
+    }
     store.init(cfg.initialShareCode || null);
 });
 </script>
@@ -385,7 +398,7 @@ onMounted(() => {
                     <template v-else>
                         <div class="mb-3 flex items-center justify-between px-1">
                             <h2 class="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                                {{ store.mode === 'campaign' ? '12 Level Campaign' : 'Community Levels' }}
+                                {{ store.mode === 'campaign' ? '12 Campaign + Endless ∞' : 'Community Levels' }}
                             </h2>
                             <button
                                 v-if="store.mode === 'community'"
@@ -443,6 +456,42 @@ onMounted(() => {
                                 </div>
                                 <ChevronRight class="h-4 w-4 shrink-0 text-stone-400 transition-transform group-hover:translate-x-0.5" />
                             </button>
+
+                            <!-- Level 13: Endless Procedural Mode -->
+                            <button
+                                v-if="store.mode === 'campaign'"
+                                type="button"
+                                @click="store.startEndless(store.isEndless ? store.endlessStage : 1)"
+                                class="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-2 border-dashed p-2.5 text-left transition-all"
+                                :class="
+                                    store.isEndless
+                                        ? 'border-signal bg-signal/15 ring-1 ring-signal/40'
+                                        : 'border-amber-500/50 bg-amber-50/70 hover:border-signal hover:bg-signal/10 dark:border-amber-600/40 dark:bg-amber-950/20 dark:hover:border-orange-500'
+                                "
+                            >
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-mono text-[10px] font-bold text-signal dark:text-orange-400">
+                                            13
+                                        </span>
+                                        <span class="truncate text-xs font-bold text-stone-900 dark:text-stone-100">
+                                            Endless Protocol
+                                        </span>
+                                        <InfinityIcon class="h-3.5 w-3.5 shrink-0 text-signal dark:text-orange-400" />
+                                    </div>
+                                    <div class="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-stone-600 dark:text-stone-400">
+                                        <span>6×6–8×8</span>
+                                        <span>&middot;</span>
+                                        <span class="rounded border border-signal/35 bg-signal/10 px-1 py-0.5 font-bold text-signal dark:text-orange-300">
+                                            Random ∞
+                                        </span>
+                                        <span v-if="store.bestEndlessStreak > 0" class="text-teal-700 dark:text-teal-400">
+                                            &middot; Best #{{ store.bestEndlessStreak }}
+                                        </span>
+                                    </div>
+                                </div>
+                                <ChevronRight class="h-4 w-4 shrink-0 text-signal transition-transform group-hover:translate-x-0.5 dark:text-orange-400" />
+                            </button>
                         </div>
                     </template>
                 </section>
@@ -480,7 +529,17 @@ onMounted(() => {
                                         {{ store.currentLevel.difficulty }}
                                     </span>
                                 </div>
-                                <p class="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
+                                <p v-if="store.isEndless" class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+                                    <span>
+                                        Generated in <strong class="font-mono text-teal-700 dark:text-teal-400">{{ store.endlessGenerationMs ?? '—' }}ms</strong>
+                                    </span>
+                                    <span>&middot;</span>
+                                    <span>
+                                        Streak: <strong class="font-mono text-signal dark:text-orange-400">{{ store.endlessStreak }}</strong>
+                                        (Best: <strong class="font-mono">{{ store.bestEndlessStreak }}</strong>)
+                                    </span>
+                                </p>
+                                <p v-else class="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
                                     oleh <strong>{{ store.currentLevel.author_name }}</strong> &middot;
                                     Clear Rate <strong class="font-mono text-teal-700 dark:text-teal-400">{{ store.currentLevel.clear_rate }}%</strong>
                                     ({{ store.currentLevel.clears_count }}/{{ store.currentLevel.attempts_count }})
@@ -522,6 +581,43 @@ onMounted(() => {
                                 class="h-full rounded-full bg-linear-to-r from-signal via-amber-500 to-teal-600 transition-all duration-200"
                                 :style="{ width: `${store.progress.coveragePct}%` }"
                             />
+                        </div>
+
+                        <!-- Endless Procedural Controls Strip -->
+                        <div
+                            v-if="store.isEndless"
+                            class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-amber-50/70 px-3 py-2 text-xs dark:border-amber-700/50 dark:bg-amber-950/25"
+                        >
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="font-mono text-[10px] font-bold uppercase text-amber-800 dark:text-amber-300">
+                                    Grid:
+                                </span>
+                                <button
+                                    v-for="opt in [null, 5, 6, 7, 8]"
+                                    :key="String(opt)"
+                                    type="button"
+                                    :disabled="store.generatingEndless"
+                                    @click="store.rerollEndlessMap(opt)"
+                                    class="cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold transition-colors"
+                                    :class="
+                                        store.endlessGridPref === opt
+                                            ? 'border-signal bg-signal text-white'
+                                            : 'border-paper-border bg-white text-stone-600 hover:border-signal dark:border-carbon-border dark:bg-carbon dark:text-stone-300'
+                                    "
+                                >
+                                    {{ opt === null ? 'Auto' : `${opt}×${opt}` }}
+                                </button>
+                            </div>
+
+                            <button
+                                type="button"
+                                :disabled="store.generatingEndless"
+                                @click="store.rerollEndlessMap()"
+                                class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-stone-900 px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-signal disabled:opacity-50 dark:bg-signal dark:hover:bg-signal-hover"
+                            >
+                                <Shuffle class="h-3 w-3" :class="{ 'animate-spin': store.generatingEndless }" />
+                                <span>Acak Map Baru</span>
+                            </button>
                         </div>
 
                         <!-- Replay Banner when Watching Replay -->
@@ -615,6 +711,7 @@ onMounted(() => {
 
                                     <div class="flex flex-wrap items-center gap-2">
                                         <button
+                                            v-if="!store.isEndless"
                                             type="button"
                                             @click="store.leaderboardModalOpen = true"
                                             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-paper-border bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:border-amber-500 dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
@@ -633,10 +730,17 @@ onMounted(() => {
                                         <button
                                             v-if="hasNextCampaign"
                                             type="button"
+                                            :disabled="store.generatingEndless"
                                             @click="store.selectNextCampaignLevel()"
-                                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-signal px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-signal-hover"
+                                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-signal px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-signal-hover disabled:opacity-50"
                                         >
-                                            <span>Level Berikutnya</span>
+                                            <span v-if="store.isEndless">
+                                                Stage #{{ store.endlessStage + 1 }} (Map Baru)
+                                            </span>
+                                            <span v-else-if="isLastCampaignLevel">
+                                                Lanjut Level 13 (Endless ∞)
+                                            </span>
+                                            <span v-else>Level Berikutnya</span>
                                             <ChevronRight class="h-4 w-4" />
                                         </button>
                                     </div>
@@ -679,6 +783,18 @@ onMounted(() => {
                             </div>
 
                             <button
+                                v-if="store.isEndless"
+                                type="button"
+                                :disabled="store.generatingEndless"
+                                @click="store.nextEndlessStage()"
+                                class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-signal disabled:opacity-50 dark:bg-signal dark:hover:bg-signal-hover"
+                            >
+                                <Shuffle class="h-3.5 w-3.5" />
+                                <span>Skip ke Stage #{{ store.endlessStage + 1 }}</span>
+                            </button>
+
+                            <button
+                                v-else
                                 type="button"
                                 @click="store.leaderboardModalOpen = true"
                                 class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-signal dark:bg-signal dark:hover:bg-signal-hover"
@@ -706,5 +822,8 @@ onMounted(() => {
 
         <!-- Leaderboard + Watch Replay Modal -->
         <LeaderboardModal />
+
+        <!-- Secret Admin Reset Modal (/reset) -->
+        <ResetModal />
     </div>
 </template>

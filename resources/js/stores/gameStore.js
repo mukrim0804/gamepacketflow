@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
     sound: 'packetflow_sound',
     playerName: 'packetflow_player_name',
     completed: 'packetflow_completed_codes',
+    bestEndless: 'packetflow_best_endless',
 };
 
 function loadStorage(key, fallback) {
@@ -36,6 +37,7 @@ export const useGameStore = defineStore('packetflow', () => {
     const showGuideBanner = ref(true);
     const inspectorOpen = ref(false);
     const leaderboardModalOpen = ref(false);
+    const resetModalOpen = ref(false);
     const toastMessage = ref('');
     const toastType = ref('info'); // info | success | error
 
@@ -83,6 +85,18 @@ export const useGameStore = defineStore('packetflow', () => {
     // Technical Verifier Inspector logs
     const inspectorLogs = ref([]);
     const lastVerification = ref(null);
+
+    // Level 13+ Endless Procedural Mode state
+    const endlessStage = ref(1);
+    const endlessStreak = ref(0);
+    const bestEndlessStreak = ref(Number(loadStorage(STORAGE_KEYS.bestEndless, '0')) || 0);
+    const endlessGridPref = ref(null); // null = auto scaling, or 5|6|7|8
+    const endlessToken = ref(null);
+    const endlessHintToken = ref(null);
+    const endlessGenerationMs = ref(null);
+    const generatingEndless = ref(false);
+
+    const isEndless = computed(() => currentLevel.value?.category === 'endless');
 
     let timerHandle = null;
     let toastHandle = null;
@@ -324,18 +338,86 @@ export const useGameStore = defineStore('packetflow', () => {
         stopReplay();
         resetBoardStateOnly();
         audioEngine.playUndo();
+        if (isEndless.value) {
+            startTimer();
+            return;
+        }
         await startRun();
+    }
+
+    async function startEndless(stage = 1, gridPref = endlessGridPref.value) {
+        stopReplay();
+        mode.value = 'campaign';
+        generatingEndless.value = true;
+        loadingLevel.value = true;
+        endlessGridPref.value = gridPref;
+
+        const endpoint = '/api/endless/next';
+        const reqBody = {
+            stage: Math.max(1, Number(stage) || 1),
+            ...(gridPref ? { grid_size: gridPref } : {}),
+        };
+
+        try {
+            const res = await apiFetch(endpoint, {
+                method: 'POST',
+                body: JSON.stringify(reqBody),
+            });
+
+            recordInspectorLog({
+                action: 'GENERATE_ENDLESS',
+                method: 'POST',
+                endpoint,
+                status: res.status,
+                ok: res.ok,
+                summary: res.ok
+                    ? `Stage #${res.data.level?.stage} · ${res.data.level?.grid_size}×${res.data.level?.grid_size} (${res.data.generation_ms}ms · 100% verified)`
+                    : res.data?.message || 'Gagal generate map Endless',
+                request: reqBody,
+                response: res.data,
+            });
+
+            if (res.ok && res.data?.level) {
+                endlessStage.value = res.data.level.stage;
+                currentLevel.value = res.data.level;
+                leaderboard.value = [];
+                endlessToken.value = res.data.endless_token;
+                endlessHintToken.value = res.data.hint_token;
+                endlessGenerationMs.value = res.data.generation_ms;
+                runToken.value = res.data.endless_token;
+                resetBoardStateOnly();
+                startTimer();
+            } else {
+                showToast('Gagal meng-generate map Endless.', 'error');
+            }
+        } finally {
+            generatingEndless.value = false;
+            loadingLevel.value = false;
+        }
+    }
+
+    async function nextEndlessStage() {
+        await startEndless(endlessStage.value + 1, endlessGridPref.value);
+    }
+
+    async function rerollEndlessMap(gridPref = endlessGridPref.value) {
+        await startEndless(endlessStage.value, gridPref);
+        showToast(`Map acak baru dibuat untuk Endless #${endlessStage.value}!`, 'info');
     }
 
     async function requestHint() {
         if (!currentLevel.value || replayState.value.active || victoryResult.value) return;
-        const code = currentLevel.value.share_code;
         const exclude = [...new Set([...progress.value.connectedColors, ...hintedColors.value])];
-        const endpoint = `/api/levels/${code}/hint`;
+        const endpoint = isEndless.value
+            ? '/api/endless/hint'
+            : `/api/levels/${currentLevel.value.share_code}/hint`;
+        const reqBody = isEndless.value
+            ? { hint_token: endlessHintToken.value, exclude_colors: exclude }
+            : { exclude_colors: exclude };
 
         const res = await apiFetch(endpoint, {
             method: 'POST',
-            body: JSON.stringify({ exclude_colors: exclude }),
+            body: JSON.stringify(reqBody),
         });
 
         recordInspectorLog({
@@ -389,15 +471,25 @@ export const useGameStore = defineStore('packetflow', () => {
 
         const durationMs = Math.max(250, elapsedMs.value || 1000);
         const code = currentLevel.value.share_code;
-        const endpoint = `/api/levels/${code}/submit`;
-        const payload = {
-            run_token: runToken.value || 'missing',
-            player_name: playerName.value,
-            duration_ms: durationMs,
-            moves_count: Math.max(movesCount.value, currentLevel.value.board_config.pairs.length),
-            used_hint: usedHint.value,
-            paths: paths.value,
-        };
+        const endlessMode = isEndless.value;
+        const endpoint = endlessMode ? '/api/endless/submit' : `/api/levels/${code}/submit`;
+        const payload = endlessMode
+            ? {
+                  endless_token: endlessToken.value || 'missing',
+                  player_name: playerName.value,
+                  duration_ms: durationMs,
+                  moves_count: Math.max(movesCount.value, currentLevel.value.board_config.pairs.length),
+                  used_hint: usedHint.value,
+                  paths: paths.value,
+              }
+            : {
+                  run_token: runToken.value || 'missing',
+                  player_name: playerName.value,
+                  duration_ms: durationMs,
+                  moves_count: Math.max(movesCount.value, currentLevel.value.board_config.pairs.length),
+                  used_hint: usedHint.value,
+                  paths: paths.value,
+              };
 
         try {
             const res = await apiFetch(endpoint, {
@@ -413,7 +505,7 @@ export const useGameStore = defineStore('packetflow', () => {
             };
 
             recordInspectorLog({
-                action: 'VERIFY_SUBMIT',
+                action: endlessMode ? 'VERIFY_ENDLESS' : 'VERIFY_SUBMIT',
                 method: 'POST',
                 endpoint,
                 status: res.status,
@@ -427,14 +519,22 @@ export const useGameStore = defineStore('packetflow', () => {
 
             if (res.ok && res.data.verified) {
                 victoryResult.value = res.data;
-                leaderboard.value = res.data.leaderboard || leaderboard.value;
-                if (res.data.level_stats && currentLevel.value) {
-                    Object.assign(currentLevel.value, res.data.level_stats);
+                if (endlessMode) {
+                    endlessStreak.value += 1;
+                    if (endlessStreak.value > bestEndlessStreak.value) {
+                        bestEndlessStreak.value = endlessStreak.value;
+                        saveStorage(STORAGE_KEYS.bestEndless, String(bestEndlessStreak.value));
+                    }
+                } else {
+                    leaderboard.value = res.data.leaderboard || leaderboard.value;
+                    if (res.data.level_stats && currentLevel.value) {
+                        Object.assign(currentLevel.value, res.data.level_stats);
+                    }
+                    markCompleted(code);
+                    updateCatalogStats(code, res.data.level_stats);
                 }
-                markCompleted(code);
                 powerSurgeTick.value += 1;
                 audioEngine.playVictory();
-                updateCatalogStats(code, res.data.level_stats);
             } else {
                 showToast(res.data?.message || 'Verifikasi server ditolak.', 'error');
                 audioEngine.playBlocked();
@@ -451,8 +551,9 @@ export const useGameStore = defineStore('packetflow', () => {
      */
     async function simulateCheatSubmission(cheatType = 'wall_diagonal') {
         if (!currentLevel.value) return;
+        const endlessMode = isEndless.value;
         const code = currentLevel.value.share_code;
-        const endpoint = `/api/levels/${code}/submit`;
+        const endpoint = endlessMode ? '/api/endless/submit' : `/api/levels/${code}/submit`;
         const pairs = currentLevel.value.board_config.pairs || [];
 
         const fakePaths = {};
@@ -461,8 +562,13 @@ export const useGameStore = defineStore('packetflow', () => {
             fakePaths[p.color] = [p.start, p.end];
         }
 
+        const tokenValue =
+            cheatType === 'forged_token'
+                ? `${(endlessMode ? endlessToken.value : runToken.value) || 'abc'}.FORGED_SIG`
+                : (endlessMode ? endlessToken.value : runToken.value) || 'missing';
+
         const payload = {
-            run_token: cheatType === 'forged_token' ? `${runToken.value || 'abc'}.FORGED_SIG` : runToken.value || 'missing',
+            ...(endlessMode ? { endless_token: tokenValue } : { run_token: tokenValue }),
             player_name: 'CheatBot_99',
             duration_ms: 120,
             moves_count: 1,
@@ -667,11 +773,57 @@ export const useGameStore = defineStore('packetflow', () => {
         return res;
     }
 
+    async function executeAdminReset({ password, scope = 'runs_only' }) {
+        const endpoint = '/api/admin/reset';
+        const res = await apiFetch(endpoint, {
+            method: 'POST',
+            body: JSON.stringify({ password, scope }),
+        });
+
+        recordInspectorLog({
+            action: 'ADMIN_RESET',
+            method: 'POST',
+            endpoint,
+            status: res.status,
+            ok: res.ok,
+            summary: res.ok
+                ? `Reset (${scope}) · ${res.data.summary?.deleted_runs ?? 0} runs dihapus`
+                : res.data?.message || 'Reset ditolak',
+            request: { scope, password: '***' },
+            response: res.data,
+        });
+
+        if (res.ok && res.data?.reset) {
+            stopReplay();
+            completedCodes.value = [];
+            endlessStreak.value = 0;
+            bestEndlessStreak.value = 0;
+            saveStorage(STORAGE_KEYS.completed, '[]');
+            saveStorage(STORAGE_KEYS.bestEndless, '0');
+            resetBoardStateOnly();
+            await Promise.all([loadCampaignLevels(), loadCommunityLevels()]);
+            if (campaignLevels.value.length > 0) {
+                await selectLevel(campaignLevels.value[0].share_code, 'campaign');
+            }
+            showToast(res.data.message || 'Semua progres pemain berhasil dihapus.', 'success');
+        }
+
+        return res;
+    }
+
     function selectNextCampaignLevel() {
-        if (!currentLevel.value || campaignLevels.value.length === 0) return;
+        if (!currentLevel.value) return;
+        if (isEndless.value) {
+            nextEndlessStage();
+            return;
+        }
+        if (campaignLevels.value.length === 0) return;
         const idx = campaignLevels.value.findIndex((l) => l.share_code === currentLevel.value.share_code);
         if (idx !== -1 && idx + 1 < campaignLevels.value.length) {
             selectLevel(campaignLevels.value[idx + 1].share_code, 'campaign');
+        } else if (idx === campaignLevels.value.length - 1) {
+            // Level 12 completed -> advance directly into Level 13 Endless Protocol!
+            startEndless(1);
         }
     }
 
@@ -697,6 +849,7 @@ export const useGameStore = defineStore('packetflow', () => {
         showGuideBanner,
         inspectorOpen,
         leaderboardModalOpen,
+        resetModalOpen,
         toastMessage,
         toastType,
         campaignLevels,
@@ -720,6 +873,13 @@ export const useGameStore = defineStore('packetflow', () => {
         replayState,
         inspectorLogs,
         lastVerification,
+        endlessStage,
+        endlessStreak,
+        bestEndlessStreak,
+        endlessGridPref,
+        endlessGenerationMs,
+        generatingEndless,
+        isEndless,
         progress,
         init,
         toggleTheme,
@@ -731,6 +891,9 @@ export const useGameStore = defineStore('packetflow', () => {
         loadDaily,
         selectLevel,
         selectNextCampaignLevel,
+        startEndless,
+        nextEndlessStage,
+        rerollEndlessMap,
         pushUndoSnapshot,
         applyPaths,
         undo,
@@ -742,5 +905,6 @@ export const useGameStore = defineStore('packetflow', () => {
         toggleReplayPause,
         stopReplay,
         publishBuiltLevel,
+        executeAdminReset,
     };
 });

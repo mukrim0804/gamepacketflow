@@ -11,6 +11,7 @@
     @php
         $packetFlowConfig = [
             'initialShareCode' => $initialShareCode ?? null,
+            'openResetModal' => (bool) ($openResetModal ?? false),
             'portfolioUrl' => $portfolioUrl ?? 'https://mukrim.my.id',
             'appUrl' => url('/'),
         ];

@@ -8,6 +8,7 @@ use App\Models\LevelRun;
 use App\Services\CampaignLevelCatalog;
 use App\Services\FlowSolutionVerifier;
 use App\Services\RunTokenService;
+use Database\Seeders\LevelSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -443,6 +444,74 @@ class LevelController extends Controller
                 'created_at' => $run->created_at?->toIso8601String(),
             ],
             'level' => $run->level?->toPlayablePayload(),
+        ]);
+    }
+
+    /**
+     * POST /api/admin/reset
+     * Protected secret endpoint for /reset popup to wipe all player progress.
+     */
+    public function resetProgress(Request $request): JsonResponse
+    {
+        $configuredPassword = (string) config('packetflow.reset_password', '');
+        if ($configuredPassword === '') {
+            return response()->json([
+                'reset' => false,
+                'message' => 'PACKETFLOW_RESET_PASSWORD belum dikonfigurasi di file .env server.',
+            ], 503);
+        }
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'max:128'],
+            'scope' => ['nullable', 'in:runs_only,factory_reset'],
+        ]);
+
+        if (! hash_equals($configuredPassword, $validated['password'])) {
+            return response()->json([
+                'reset' => false,
+                'message' => 'Password salah. Akses reset ditolak.',
+            ], 403);
+        }
+
+        $scope = (string) ($validated['scope'] ?? 'runs_only');
+
+        $summary = DB::transaction(function () use ($scope): array {
+            $deletedRuns = LevelRun::query()->count();
+            LevelRun::query()->delete();
+
+            $deletedCommunity = 0;
+            if ($scope === 'factory_reset') {
+                $deletedCommunity = Level::query()
+                    ->whereIn('category', ['community', 'daily'])
+                    ->delete();
+                Level::query()->update([
+                    'attempts_count' => 0,
+                    'clears_count' => 0,
+                    'best_time_ms' => null,
+                ]);
+                (new LevelSeeder)->run();
+            } else {
+                Level::query()->update([
+                    'attempts_count' => 0,
+                    'clears_count' => 0,
+                    'best_time_ms' => null,
+                ]);
+            }
+
+            return [
+                'deleted_runs' => $deletedRuns,
+                'deleted_custom_levels' => $deletedCommunity,
+                'levels_count' => Level::query()->count(),
+            ];
+        });
+
+        return response()->json([
+            'reset' => true,
+            'scope' => $scope,
+            'summary' => $summary,
+            'message' => $scope === 'factory_reset'
+                ? 'Seluruh progres pemain dihapus dan database dikembalikan ke kondisi demo awal.'
+                : 'Seluruh progres, skor leaderboard, dan statistik pemain berhasil dihapus bersih.',
         ]);
     }
 
