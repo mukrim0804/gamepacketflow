@@ -1,14 +1,16 @@
 <script setup>
 import { ref } from 'vue';
-import { ChevronDown, ShieldCheck, Sparkles } from 'lucide-vue-next';
+import { ChevronDown, ShieldCheck } from 'lucide-vue-next';
+import { useI18n } from '@/i18n';
 
+const { t } = useI18n();
 const isOpen = ref(true);
 </script>
 
 <template>
     <section
         class="overflow-hidden rounded-2xl border border-paper-border bg-paper-card shadow-xs transition-colors dark:border-carbon-border dark:bg-carbon-card"
-        aria-label="Panduan Singkat PacketFlow"
+        :aria-label="t('guide.ariaLabel')"
     >
         <div
             class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-5"
@@ -16,8 +18,8 @@ const isOpen = ref(true);
         >
             <div class="flex flex-wrap items-center gap-2 text-xs text-stone-600 dark:text-stone-300">
                 <span>
-                    Tarik jalur dari node warna sama hingga semua paket mengalir &mdash;
-                    <strong class="font-semibold text-stone-900 dark:text-stone-100">skor &amp; anti-cheat diverifikasi 100% di server Laravel</strong>.
+                    {{ t('guide.summaryLead') }}
+                    <strong class="font-semibold text-stone-900 dark:text-stone-100">{{ t('guide.summaryStrong') }}</strong>.
                 </span>
             </div>
 
@@ -26,7 +28,7 @@ const isOpen = ref(true);
                 @click="isOpen = !isOpen"
                 class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-paper-border bg-white px-3 py-1 text-[11px] font-semibold text-stone-700 transition-colors hover:border-signal hover:text-signal dark:border-carbon-border dark:bg-carbon dark:text-stone-200 dark:hover:border-orange-400 dark:hover:text-orange-300"
             >
-                <span>{{ isOpen ? 'Sembunyikan' : 'Cara Main' }}</span>
+                <span>{{ isOpen ? t('guide.hideBtn') : t('guide.showBtn') }}</span>
                 <ChevronDown class="h-3.5 w-3.5 transition-transform" :class="isOpen ? 'rotate-180' : ''" />
             </button>
         </div>
@@ -37,9 +39,9 @@ const isOpen = ref(true);
                     01
                 </span>
                 <div class="text-xs leading-relaxed">
-                    <div class="font-bold text-stone-900 dark:text-stone-100">Drag Sumber &rarr; Target</div>
+                    <div class="font-bold text-stone-900 dark:text-stone-100">{{ t('guide.step1Title') }}</div>
                     <p class="mt-0.5 text-[11px] text-stone-600 dark:text-stone-400">
-                        Hubungkan pasangan warna (<code class="font-mono">A&ndash;H</code>) secara vertikal/horizontal tanpa tabrakan. Isi 100% grid untuk 3 bintang!
+                        {{ t('guide.step1Prefix') }}<code class="font-mono">A&ndash;H</code>{{ t('guide.step1Suffix') }}
                     </p>
                 </div>
             </div>
@@ -49,9 +51,9 @@ const isOpen = ref(true);
                     02
                 </span>
                 <div class="text-xs leading-relaxed">
-                    <div class="font-bold text-stone-900 dark:text-stone-100">Hindari Wall, Manfaatkan Bridge</div>
+                    <div class="font-bold text-stone-900 dark:text-stone-100">{{ t('guide.step2Title') }}</div>
                     <p class="mt-0.5 text-[11px] text-stone-600 dark:text-stone-400">
-                        Kotak bergaris adalah <strong>Wall</strong> (dilarang lewat). Kotak ber-rel adalah <strong>Bridge</strong> untuk persilangan tegak lurus (1 horizontal + 1 vertikal).
+                        {{ t('guide.step2Part1') }} <strong>{{ t('guide.step2Wall') }}</strong> {{ t('guide.step2Part2') }} <strong>{{ t('guide.step2Bridge') }}</strong> {{ t('guide.step2Part3') }}
                     </p>
                 </div>
             </div>
@@ -63,10 +65,10 @@ const isOpen = ref(true);
                 <div class="text-xs leading-relaxed">
                     <div class="flex items-center gap-1 font-bold text-stone-900 dark:text-stone-100">
                         <ShieldCheck class="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-                        <span>Anti-Cheat &amp; Replay</span>
+                        <span>{{ t('guide.step3Title') }}</span>
                     </div>
                     <p class="mt-0.5 text-[11px] text-stone-600 dark:text-stone-400">
-                        Klik <strong>Tonton Replay</strong> di Leaderboard, buka <strong>Inspector</strong> untuk tes anti-cheat, atau buat peta sendiri di <strong>Level Builder</strong>.
+                        {{ t('guide.step3Part1') }} <strong>{{ t('guide.step3Replay') }}</strong> {{ t('guide.step3Part2') }} <strong>{{ t('guide.step3Inspector') }}</strong> {{ t('guide.step3Part3') }} <strong>{{ t('guide.step3Builder') }}</strong>.
                     </p>
                 </div>
             </div>
