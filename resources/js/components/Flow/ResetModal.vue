@@ -2,8 +2,10 @@
 import { ref } from 'vue';
 import { AlertTriangle, Eye, EyeOff, Lock, RotateCcw, Trash2, X } from 'lucide-vue-next';
 import { useGameStore } from '@/stores/gameStore';
+import { useI18n } from '@/i18n';
 
 const store = useGameStore();
+const { t } = useI18n();
 
 const password = ref('');
 const showPassword = ref(false);
@@ -27,7 +29,7 @@ function closeModal() {
 
 async function handleSubmit() {
     if (!password.value.trim()) {
-        errorMsg.value = 'Masukkan password admin terlebih dahulu.';
+        errorMsg.value = t('resetModal.errEmptyPassword');
         return;
     }
 
@@ -44,7 +46,7 @@ async function handleSubmit() {
             store.resetModalOpen = false;
             cleanUrlToHome();
         } else {
-            errorMsg.value = res.data?.message || `Reset gagal (HTTP ${res.status}).`;
+            errorMsg.value = res.data?.message || t('resetModal.errFailed', { status: res.status });
         }
     } finally {
         submitting.value = false;
@@ -67,10 +69,10 @@ async function handleSubmit() {
                     </div>
                     <div>
                         <h2 class="text-sm font-bold text-stone-900 dark:text-stone-100">
-                            Panel Reset Rahasia
+                            {{ t('resetModal.title') }}
                         </h2>
                         <p class="font-mono text-[11px] text-rose-700 dark:text-rose-300">
-                            /reset · Otorisasi Admin Diperlukan
+                            {{ t('resetModal.subtitle') }}
                         </p>
                     </div>
                 </div>
@@ -79,7 +81,7 @@ async function handleSubmit() {
                     type="button"
                     @click="closeModal"
                     class="cursor-pointer rounded-lg p-1.5 text-stone-400 transition-colors hover:bg-paper-soft hover:text-stone-800 dark:hover:bg-carbon-soft dark:hover:text-white"
-                    aria-label="Tutup popup reset"
+                    :aria-label="t('resetModal.closeAria')"
                 >
                     <X class="h-5 w-5" />
                 </button>
@@ -90,14 +92,14 @@ async function handleSubmit() {
                 <div class="flex items-start gap-2.5 rounded-xl border border-amber-400/60 bg-amber-50/80 p-3 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
                     <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                     <p class="leading-relaxed">
-                        Tindakan ini akan menghapus progres pemain di database server dan progres lokal browser ini.
+                        {{ t('resetModal.warning') }}
                     </p>
                 </div>
 
                 <!-- Scope Choice -->
                 <div class="space-y-2">
                     <label class="block text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                        Mode Penghapusan
+                        {{ t('resetModal.scopeLabel') }}
                     </label>
 
                     <label
@@ -116,10 +118,10 @@ async function handleSubmit() {
                         />
                         <div>
                             <div class="font-bold text-stone-900 dark:text-stone-100">
-                                Hapus Semua Progres &amp; Leaderboard (0 Bersih)
+                                {{ t('resetModal.runsOnlyTitle') }}
                             </div>
                             <p class="mt-0.5 text-[11px] text-stone-600 dark:text-stone-400">
-                                Menghapus seluruh entri <code>level_runs</code>, mereset <code>attempts/clears/best_time</code> jadi 0, dan menghapus ceklis selesai lokal.
+                                {{ t('resetModal.runsOnlyDescPrefix') }} <code>level_runs</code>{{ t('resetModal.runsOnlyDescMid') }} <code>attempts/clears/best_time</code> {{ t('resetModal.runsOnlyDescSuffix') }}
                             </p>
                         </div>
                     </label>
@@ -140,10 +142,10 @@ async function handleSubmit() {
                         />
                         <div>
                             <div class="font-bold text-stone-900 dark:text-stone-100">
-                                Factory Reset + Re-seed Demo Awal
+                                {{ t('resetModal.factoryTitle') }}
                             </div>
                             <p class="mt-0.5 text-[11px] text-stone-600 dark:text-stone-400">
-                                Menghapus seluruh progres &amp; level buatan pengunjung, lalu mengisi ulang 12 Campaign, 3 Community starter, Daily, dan leaderboard contoh.
+                                {{ t('resetModal.factoryDesc') }}
                             </p>
                         </div>
                     </label>
@@ -155,7 +157,7 @@ async function handleSubmit() {
                         for="pf-reset-password"
                         class="mb-1.5 block text-xs font-bold text-stone-700 dark:text-stone-200"
                     >
-                        Password Admin
+                        {{ t('resetModal.passwordLabel') }}
                     </label>
                     <div class="relative">
                         <input
@@ -163,7 +165,7 @@ async function handleSubmit() {
                             v-model="password"
                             :type="showPassword ? 'text' : 'password'"
                             autocomplete="current-password"
-                            placeholder="Masukkan password reset..."
+                            :placeholder="t('resetModal.passwordPlaceholder')"
                             class="w-full rounded-xl border border-paper-border bg-paper px-3.5 py-2.5 pr-10 font-mono text-sm text-stone-900 focus:border-rose-500 focus:outline-none dark:border-carbon-border dark:bg-carbon dark:text-stone-100"
                             autofocus
                         />
@@ -171,7 +173,7 @@ async function handleSubmit() {
                             type="button"
                             @click="showPassword = !showPassword"
                             class="absolute inset-y-0 right-2.5 flex cursor-pointer items-center text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
-                            :aria-label="showPassword ? 'Sembunyikan password' : 'Lihat password'"
+                            :aria-label="showPassword ? t('resetModal.hidePasswordAria') : t('resetModal.showPasswordAria')"
                         >
                             <EyeOff v-if="showPassword" class="h-4 w-4" />
                             <Eye v-else class="h-4 w-4" />
@@ -195,7 +197,7 @@ async function handleSubmit() {
                         @click="closeModal"
                         class="cursor-pointer rounded-xl border border-paper-border bg-white px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-paper-soft dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
                     >
-                        Batal
+                        {{ t('resetModal.cancel') }}
                     </button>
                     <button
                         type="submit"
@@ -204,7 +206,7 @@ async function handleSubmit() {
                     >
                         <RotateCcw v-if="submitting" class="h-3.5 w-3.5 animate-spin" />
                         <Trash2 v-else class="h-3.5 w-3.5" />
-                        <span>{{ submitting ? 'Menghapus...' : 'Konfirmasi Reset Semua' }}</span>
+                        <span>{{ submitting ? t('resetModal.submitting') : t('resetModal.confirm') }}</span>
                     </button>
                 </div>
             </form>
