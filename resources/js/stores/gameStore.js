@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { audioEngine } from '@/utils/audioEngine';
 import { clonePaths, computeBoardProgress } from '@/utils/flowRules';
+import { locale, t } from '@/i18n';
 
 const STORAGE_KEYS = {
     theme: 'packetflow_theme_v2',
@@ -177,7 +178,7 @@ export const useGameStore = defineStore('packetflow', () => {
     function recordInspectorLog(entry) {
         const record = {
             id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-            timestamp: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+            timestamp: new Date().toLocaleTimeString(locale.value === 'en' ? 'en-US' : 'id-ID', { hour12: false }),
             ...entry,
         };
         inspectorLogs.value = [record, ...inspectorLogs.value].slice(0, 20);
@@ -215,7 +216,7 @@ export const useGameStore = defineStore('packetflow', () => {
         try {
             data = await response.json();
         } catch {
-            data = { message: 'Invalid JSON response from server.' };
+            data = { message: t('toasts.invalidJson') };
         }
         return { ok: response.ok, status: response.status, data };
     }
@@ -247,7 +248,7 @@ export const useGameStore = defineStore('packetflow', () => {
                 resetBoardStateOnly();
                 await startRun();
             } else {
-                showToast('Gagal memuat Daily Challenge.', 'error');
+                showToast(t('toasts.dailyLoadFailed'), 'error');
             }
         } finally {
             loadingLevel.value = false;
@@ -271,7 +272,7 @@ export const useGameStore = defineStore('packetflow', () => {
                 resetBoardStateOnly();
                 await startRun();
             } else {
-                showToast(`Level ${shareCode} tidak ditemukan.`, 'error');
+                showToast(t('toasts.levelNotFound', { code: shareCode }), 'error');
             }
         } finally {
             loadingLevel.value = false;
@@ -372,7 +373,7 @@ export const useGameStore = defineStore('packetflow', () => {
                 ok: res.ok,
                 summary: res.ok
                     ? `Stage #${res.data.level?.stage} · ${res.data.level?.grid_size}×${res.data.level?.grid_size} (${res.data.generation_ms}ms · 100% verified)`
-                    : res.data?.message || 'Gagal generate map Endless',
+                    : res.data?.message || t('toasts.endlessGenFailed'),
                 request: reqBody,
                 response: res.data,
             });
@@ -388,7 +389,7 @@ export const useGameStore = defineStore('packetflow', () => {
                 resetBoardStateOnly();
                 startTimer();
             } else {
-                showToast('Gagal meng-generate map Endless.', 'error');
+                showToast(t('toasts.endlessGenFailed'), 'error');
             }
         } finally {
             generatingEndless.value = false;
@@ -402,7 +403,7 @@ export const useGameStore = defineStore('packetflow', () => {
 
     async function rerollEndlessMap(gridPref = endlessGridPref.value) {
         await startEndless(endlessStage.value, gridPref);
-        showToast(`Map acak baru dibuat untuk Endless #${endlessStage.value}!`, 'info');
+        showToast(t('toasts.endlessRerolled', { stage: endlessStage.value }), 'info');
     }
 
     async function requestHint() {
@@ -426,7 +427,7 @@ export const useGameStore = defineStore('packetflow', () => {
             endpoint,
             status: res.status,
             ok: res.ok,
-            summary: res.ok ? `Revealed 1 path: ${res.data.hint?.color}` : res.data?.message || 'Hint failed',
+            summary: res.ok ? `Revealed 1 path: ${res.data.hint?.color}` : res.data?.message || t('toasts.hintFailed'),
             request: { exclude_colors: exclude },
             response: res.data,
         });
@@ -454,7 +455,7 @@ export const useGameStore = defineStore('packetflow', () => {
             paths.value = next;
             movesCount.value += 1;
             audioEngine.playHint();
-            showToast(`Hint diterapkan untuk jalur ${color.toUpperCase()} (1 jalur saja).`, 'info');
+            showToast(t('toasts.hintApplied', { color: color.toUpperCase() }), 'info');
 
             if (progress.value.allConnected) {
                 await submitSolution();
@@ -536,7 +537,7 @@ export const useGameStore = defineStore('packetflow', () => {
                 powerSurgeTick.value += 1;
                 audioEngine.playVictory();
             } else {
-                showToast(res.data?.message || 'Verifikasi server ditolak.', 'error');
+                showToast(res.data?.message || t('toasts.verificationRejected'), 'error');
                 audioEngine.playBlocked();
                 startTimer();
             }
@@ -601,7 +602,7 @@ export const useGameStore = defineStore('packetflow', () => {
         });
 
         audioEngine.playBlocked();
-        showToast(`Anti-Cheat aktif! Server menolak HTTP ${res.status}: ${res.data?.status}`, 'info');
+        showToast(t('toasts.antiCheatTriggered', { status: res.status, code: res.data?.status || 'REJECTED' }), 'info');
     }
 
     function updateCatalogStats(shareCode, stats) {
@@ -632,13 +633,13 @@ export const useGameStore = defineStore('packetflow', () => {
                 ok: res.ok,
                 summary: res.ok
                     ? `Replay #${runId} · ${res.data.run?.player_name} (${res.data.run?.score} pts)`
-                    : 'Replay tidak ditemukan',
+                    : t('toasts.replayNotFound'),
                 request: { run_id: runId },
                 response: res.data,
             });
 
             if (!res.ok || !res.data.run) {
-                showToast('Gagal memuat data replay.', 'error');
+                showToast(t('toasts.replayLoadFailed'), 'error');
                 return;
             }
 
@@ -761,7 +762,7 @@ export const useGameStore = defineStore('packetflow', () => {
             ok: res.ok,
             summary: res.ok
                 ? `Published ${res.data.level?.share_code} (${res.data.level?.title})`
-                : `${res.data.status || 'REJECTED'} · ${res.data.message || 'Publish failed'}`,
+                : `${res.data.status || 'REJECTED'} · ${res.data.message || t('toasts.publishFailed')}`,
             request: payload,
             response: res.data,
         });
@@ -787,8 +788,8 @@ export const useGameStore = defineStore('packetflow', () => {
             status: res.status,
             ok: res.ok,
             summary: res.ok
-                ? `Reset (${scope}) · ${res.data.summary?.deleted_runs ?? 0} runs dihapus`
-                : res.data?.message || 'Reset ditolak',
+                ? `Reset (${scope}) · ${res.data.summary?.deleted_runs ?? 0} runs`
+                : res.data?.message || t('toasts.resetRejected'),
             request: { scope, password: '***' },
             response: res.data,
         });
@@ -805,7 +806,7 @@ export const useGameStore = defineStore('packetflow', () => {
             if (campaignLevels.value.length > 0) {
                 await selectLevel(campaignLevels.value[0].share_code, 'campaign');
             }
-            showToast(res.data.message || 'Semua progres pemain berhasil dihapus.', 'success');
+            showToast(res.data.message || t('toasts.resetSuccess'), 'success');
         }
 
         return res;
