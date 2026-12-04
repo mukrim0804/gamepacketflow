@@ -2,23 +2,20 @@
 import { ref } from 'vue';
 import { ShieldAlert, ShieldCheck, Terminal, X, CheckCircle2, XCircle, Bug, KeyRound } from 'lucide-vue-next';
 import { useGameStore } from '@/stores/gameStore';
+import { useI18n } from '@/i18n';
 
 const store = useGameStore();
+const { t } = useI18n();
 const expandedLogId = ref(null);
 
 function toggleLog(id) {
     expandedLogId.value = expandedLogId.value === id ? null : id;
 }
 
-const CHECK_LABELS = {
-    grid_bounds: 'Grid Bounds (0..N-1)',
-    all_pairs_present: 'All Color Pairs Present',
-    endpoints_matched: 'Start ↔ End Matched',
-    orthogonal_steps: 'Orthogonal Steps (|Δr|+|Δc|=1)',
-    no_wall_violations: 'Zero Wall Violations',
-    no_collisions: 'Zero Cell Collisions',
-    valid_bridges: 'Perpendicular Bridge Rule',
-};
+function getCheckLabel(key) {
+    const translated = t(`inspector.checks.${key}`);
+    return translated === `inspector.checks.${key}` ? key : translated;
+}
 </script>
 
 <template>
@@ -32,10 +29,10 @@ const CHECK_LABELS = {
                 <Terminal class="h-4 w-4 text-signal dark:text-orange-400" />
                 <div>
                     <h3 class="text-xs font-bold uppercase tracking-wider text-stone-900 dark:text-stone-100">
-                        Verifier Inspector
+                        {{ t('inspector.title') }}
                     </h3>
                     <p class="text-[11px] text-stone-500 dark:text-stone-400">
-                        Bukti Anti-Cheat Server Laravel
+                        {{ t('inspector.subtitle') }}
                     </p>
                 </div>
             </div>
@@ -43,6 +40,7 @@ const CHECK_LABELS = {
                 type="button"
                 @click="store.inspectorOpen = false"
                 class="cursor-pointer rounded-lg p-1 text-stone-400 hover:bg-paper-soft hover:text-stone-800 dark:hover:bg-carbon-soft dark:hover:text-white"
+                :aria-label="t('inspector.closeAria')"
             >
                 <X class="h-4 w-4" />
             </button>
@@ -54,14 +52,14 @@ const CHECK_LABELS = {
                 <div class="flex items-center justify-between">
                     <span class="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-stone-800 dark:text-stone-200">
                         <KeyRound class="h-3.5 w-3.5 text-signal dark:text-orange-400" />
-                        HMAC-SHA256 Run Token
+                        {{ t('inspector.hmacTitle') }}
                     </span>
                     <span class="rounded-full bg-teal-700/15 px-2 py-0.5 font-mono text-[10px] font-bold text-teal-800 dark:text-teal-300">
-                        {{ store.runToken ? 'SIGNED' : 'PENDING' }}
+                        {{ store.runToken ? t('inspector.statusSigned') : t('inspector.statusPending') }}
                     </span>
                 </div>
                 <p class="mt-1.5 break-all font-mono text-[10px] text-stone-500 dark:text-stone-400">
-                    {{ store.runToken || 'Memuat token sesi dari /api/levels/{code}/start...' }}
+                    {{ store.runToken || t('inspector.tokenLoading') }}
                 </p>
             </div>
 
@@ -69,10 +67,10 @@ const CHECK_LABELS = {
             <div class="rounded-xl border border-rose-300/80 bg-rose-50/70 p-3 dark:border-rose-900/50 dark:bg-rose-950/25">
                 <div class="flex items-center gap-1.5 font-bold text-rose-800 dark:text-rose-300">
                     <Bug class="h-3.5 w-3.5" />
-                    <span>Uji Anti-Cheat Server (Simulasi HTTP 422)</span>
+                    <span>{{ t('inspector.simTitle') }}</span>
                 </div>
                 <p class="mt-1 text-[11px] leading-relaxed text-stone-600 dark:text-stone-400">
-                    Kirim payload curang langsung ke Laravel untuk membuktikan <code class="font-mono">FlowSolutionVerifier</code> menolak manipulasi klien.
+                    {{ t('inspector.simDescPrefix') }} <code class="font-mono">FlowSolutionVerifier</code> {{ t('inspector.simDescSuffix') }}
                 </p>
                 <div class="mt-2.5 flex flex-wrap gap-2">
                     <button
@@ -80,14 +78,14 @@ const CHECK_LABELS = {
                         @click="store.simulateCheatSubmission('wall_diagonal')"
                         class="cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 font-mono text-[11px] font-semibold text-rose-700 transition-colors hover:bg-rose-600 hover:text-white dark:border-rose-800 dark:bg-carbon dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white"
                     >
-                        Simulasi Teleport Path
+                        {{ t('inspector.simTeleport') }}
                     </button>
                     <button
                         type="button"
                         @click="store.simulateCheatSubmission('forged_token')"
                         class="cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 font-mono text-[11px] font-semibold text-rose-700 transition-colors hover:bg-rose-600 hover:text-white dark:border-rose-800 dark:bg-carbon dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white"
                     >
-                        Simulasi Forged HMAC
+                        {{ t('inspector.simForgedHmac') }}
                     </button>
                 </div>
             </div>
@@ -123,11 +121,11 @@ const CHECK_LABELS = {
                         :key="key"
                         class="flex items-center justify-between rounded-lg bg-white/85 px-2 py-1 font-mono text-[10px] dark:bg-carbon/85"
                     >
-                        <span class="text-stone-700 dark:text-stone-300">{{ CHECK_LABELS[key] || key }}</span>
+                        <span class="text-stone-700 dark:text-stone-300">{{ getCheckLabel(key) }}</span>
                         <span class="inline-flex items-center gap-1 font-bold" :class="passed ? 'text-teal-700 dark:text-teal-400' : 'text-rose-600 dark:text-rose-400'">
                             <CheckCircle2 v-if="passed" class="h-3 w-3" />
                             <XCircle v-else class="h-3 w-3" />
-                            {{ passed ? 'PASS' : 'FAIL' }}
+                            {{ passed ? t('inspector.pass') : t('inspector.fail') }}
                         </span>
                     </div>
                 </div>
@@ -137,7 +135,7 @@ const CHECK_LABELS = {
                     v-if="store.lastVerification.data?.verification?.verified_hash"
                     class="mt-2.5 rounded-lg bg-stone-900 p-2 font-mono text-[10px] text-amber-300"
                 >
-                    <div class="text-[9px] uppercase tracking-wider text-stone-400">SHA-256 Verified Checksum</div>
+                    <div class="text-[9px] uppercase tracking-wider text-stone-400">{{ t('inspector.checksumLabel') }}</div>
                     <div class="mt-0.5 break-all">{{ store.lastVerification.data.verification.verified_hash }}</div>
                 </div>
 
@@ -153,12 +151,12 @@ const CHECK_LABELS = {
             <div>
                 <div class="mb-2 flex items-center justify-between">
                     <span class="font-mono text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                        API Telemetry Log ({{ store.inspectorLogs.length }})
+                        {{ t('inspector.telemetryHeader', { count: store.inspectorLogs.length }) }}
                     </span>
                 </div>
 
                 <div v-if="store.inspectorLogs.length === 0" class="text-[11px] text-stone-500">
-                    Belum ada aktivitas API. Mulai bermain untuk melihat log verifikasi.
+                    {{ t('inspector.emptyLogs') }}
                 </div>
 
                 <div v-else class="space-y-2">
@@ -198,7 +196,7 @@ const CHECK_LABELS = {
                             class="border-t border-paper-border bg-stone-900 p-2.5 font-mono text-[10px] text-stone-200 dark:border-carbon-border"
                         >
                             <div class="text-orange-400">{{ log.method }} {{ log.endpoint }}</div>
-                            <div class="mt-1.5 text-[9px] uppercase text-stone-400">Response JSON</div>
+                            <div class="mt-1.5 text-[9px] uppercase text-stone-400">{{ t('inspector.responseJsonLabel') }}</div>
                             <pre class="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap break-all text-[10px] text-amber-200">{{ JSON.stringify(log.response, null, 2) }}</pre>
                         </div>
                     </div>
