@@ -2,6 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { getColorMeta } from '@/utils/colors';
 import { audioEngine } from '@/utils/audioEngine';
+import { useI18n } from '@/i18n';
 import {
     buildBoardLookup,
     cellKey,
@@ -23,6 +24,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:paths', 'before-drag', 'move-completed', 'all-connected', 'blocked']);
+const { t } = useI18n();
 
 const containerRef = ref(null);
 const canvasRef = ref(null);
@@ -715,6 +717,7 @@ onBeforeUnmount(() => {
     <div ref="containerRef" class="relative mx-auto flex w-full max-w-140 items-center justify-center">
         <canvas
             ref="canvasRef"
+            :aria-label="t('board.canvasAriaLabel')"
             class="block rounded-2xl border-2 shadow-lg transition-colors"
             :class="[
                 theme === 'dark'
