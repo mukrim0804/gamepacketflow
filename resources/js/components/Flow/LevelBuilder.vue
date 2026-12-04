@@ -19,8 +19,10 @@ import FlowBoard from '@/components/Flow/FlowBoard.vue';
 import { COLOR_ORDER, getColorMeta } from '@/utils/colors';
 import { computeBoardProgress, cellKey } from '@/utils/flowRules';
 import { useGameStore } from '@/stores/gameStore';
+import { useI18n } from '@/i18n';
 
 const store = useGameStore();
+const { t } = useI18n();
 
 const step = ref('design'); // design | test | published
 const gridSize = ref(5);
@@ -67,6 +69,13 @@ const testProgress = computed(() =>
     computeBoardProgress(gridSize.value, boardConfig.value, testPaths.value)
 );
 
+const activeToolLabel = computed(() => {
+    if (activeTool.value === 'wall') return t('builder.toolWall').toUpperCase();
+    if (activeTool.value === 'bridge') return t('builder.toolBridge').toUpperCase();
+    if (activeTool.value === 'erase') return t('builder.toolErase').toUpperCase();
+    return activeTool.value.toUpperCase();
+});
+
 function setGridSize(nextSize) {
     gridSize.value = nextSize;
     clearDesign();
@@ -109,7 +118,7 @@ function loadStarterTemplate() {
     testPaths.value = {};
     publishError.value = '';
     step.value = 'design';
-    store.showToast('Template 5×5 siap diuji! Klik "Lanjut ke Tes & Verifikasi" lalu selesaikan jalur.', 'info');
+    store.showToast(t('builder.templateToast'), 'info');
 }
 
 function removeCellContent(r, c) {
@@ -192,7 +201,7 @@ function getCellBadge(r, c) {
 
 function enterTestMode() {
     if (!canEnterTest.value) {
-        publishError.value = 'Pasang minimal 2 pasangan warna lengkap (masing-masing 2 node) sebelum menguji.';
+        publishError.value = t('builder.errMinPairs');
         return;
     }
     publishError.value = '';
@@ -202,16 +211,16 @@ function enterTestMode() {
 
 function handleTestAllConnected() {
     powerSurgeTick.value += 1;
-    store.showToast('Semua jalur terhubung! Sekarang isi judul & klik Publish untuk verifikasi server.', 'success');
+    store.showToast(t('builder.allConnectedToast'), 'success');
 }
 
 async function publishLevel() {
     if (!testProgress.value.allConnected) {
-        publishError.value = 'Hubungkan semua pasangan warna pada tahap Tes terlebih dahulu.';
+        publishError.value = t('builder.errNotConnected');
         return;
     }
     if (title.value.trim().length < 3) {
-        publishError.value = 'Judul level minimal 3 karakter.';
+        publishError.value = t('builder.errTitleMin');
         return;
     }
 
@@ -230,9 +239,9 @@ async function publishLevel() {
         if (res.ok && res.data.published) {
             publishedResult.value = res.data;
             step.value = 'published';
-            store.showToast(`Level ${res.data.level.share_code} lolos FlowSolutionVerifier & dipublish!`, 'success');
+            store.showToast(t('builder.publishedToast', { code: res.data.level.share_code }), 'success');
         } else {
-            publishError.value = res.data?.message || 'Level ditolak oleh FlowSolutionVerifier.';
+            publishError.value = res.data?.message || t('builder.errRejected');
         }
     } finally {
         isPublishing.value = false;
@@ -271,10 +280,10 @@ function playPublishedLevel() {
                 </div>
                 <div>
                     <h2 class="text-base font-bold text-stone-900 dark:text-stone-100">
-                        Community Level Builder
+                        {{ t('builder.title') }}
                     </h2>
                     <p class="text-xs text-stone-500 dark:text-stone-400">
-                        Anti-level mustahil: wajib Anda selesaikan sendiri agar lolos verifikasi <code class="font-mono">FlowSolutionVerifier</code>.
+                        {{ t('builder.subtitlePrefix') }} <code class="font-mono">FlowSolutionVerifier</code>.
                     </p>
                 </div>
             </div>
@@ -284,19 +293,19 @@ function playPublishedLevel() {
                     class="rounded-full px-2.5 py-1 font-bold"
                     :class="step === 'design' ? 'bg-signal text-white' : 'bg-paper-soft text-stone-500 dark:bg-carbon-soft dark:text-stone-400'"
                 >
-                    1. Desain
+                    {{ t('builder.stepDesign') }}
                 </span>
                 <span
                     class="rounded-full px-2.5 py-1 font-bold"
                     :class="step === 'test' ? 'bg-signal text-white' : 'bg-paper-soft text-stone-500 dark:bg-carbon-soft dark:text-stone-400'"
                 >
-                    2. Tes &amp; Verifikasi
+                    {{ t('builder.stepTest') }}
                 </span>
                 <span
                     class="rounded-full px-2.5 py-1 font-bold"
                     :class="step === 'published' ? 'bg-teal-700 text-white' : 'bg-paper-soft text-stone-500 dark:bg-carbon-soft dark:text-stone-400'"
                 >
-                    3. Publish
+                    {{ t('builder.stepPublish') }}
                 </span>
             </div>
         </div>
@@ -309,7 +318,7 @@ function playPublishedLevel() {
                 <div>
                     <label class="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
                         <Grid3X3 class="h-3.5 w-3.5" />
-                        Ukuran Grid
+                        {{ t('builder.gridSize') }}
                     </label>
                     <div class="grid grid-cols-4 gap-2">
                         <button
@@ -332,7 +341,7 @@ function playPublishedLevel() {
                 <!-- Color Pairs -->
                 <div>
                     <label class="mb-2 block text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                        Pasangan Node Warna (klik 2 sel per warna)
+                        {{ t('builder.colorPairs') }}
                     </label>
                     <div class="grid grid-cols-4 gap-2">
                         <button
@@ -363,7 +372,7 @@ function playPublishedLevel() {
                 <!-- Obstacles & Eraser -->
                 <div>
                     <label class="mb-2 block text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                        Elemen Papan
+                        {{ t('builder.boardElements') }}
                     </label>
                     <div class="grid grid-cols-3 gap-2">
                         <button
@@ -377,7 +386,7 @@ function playPublishedLevel() {
                             "
                         >
                             <Square class="h-3.5 w-3.5" />
-                            Wall
+                            {{ t('builder.toolWall') }}
                         </button>
                         <button
                             type="button"
@@ -390,7 +399,7 @@ function playPublishedLevel() {
                             "
                         >
                             <Layers class="h-3.5 w-3.5" />
-                            Bridge
+                            {{ t('builder.toolBridge') }}
                         </button>
                         <button
                             type="button"
@@ -403,7 +412,7 @@ function playPublishedLevel() {
                             "
                         >
                             <Eraser class="h-3.5 w-3.5" />
-                            Hapus
+                            {{ t('builder.toolErase') }}
                         </button>
                     </div>
                 </div>
@@ -416,7 +425,7 @@ function playPublishedLevel() {
                         class="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-paper-border bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition-colors hover:border-signal hover:text-signal dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
                     >
                         <Wand2 class="h-3.5 w-3.5" />
-                        Muat Template Cepat
+                        {{ t('builder.loadTemplate') }}
                     </button>
                     <button
                         type="button"
@@ -424,7 +433,7 @@ function playPublishedLevel() {
                         class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-paper-border bg-white px-3 py-2 text-xs font-semibold text-stone-600 transition-colors hover:border-rose-400 hover:text-rose-600 dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-300"
                     >
                         <RotateCcw class="h-3.5 w-3.5" />
-                        Reset
+                        {{ t('builder.reset') }}
                     </button>
                 </div>
 
@@ -439,7 +448,7 @@ function playPublishedLevel() {
                     class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-signal px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-signal-hover disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <Play class="h-4 w-4 fill-current" />
-                    <span>Lanjut ke Tes &amp; Verifikasi ({{ boardConfig.pairs.length }} Pasang)</span>
+                    <span>{{ t('builder.enterTest', { count: boardConfig.pairs.length }) }}</span>
                 </button>
             </div>
 
@@ -473,20 +482,20 @@ function playPublishedLevel() {
                                 </span>
                             </template>
                             <template v-else-if="getCellBadge(r - 1, c - 1)?.type === 'wall'">
-                                <span class="font-mono text-[10px] font-bold">WALL</span>
+                                <span class="font-mono text-[10px] font-bold">{{ t('builder.cellWall') }}</span>
                             </template>
                             <template v-else-if="getCellBadge(r - 1, c - 1)?.type === 'bridge'">
-                                <span class="font-mono text-[10px] font-bold">BRDG</span>
+                                <span class="font-mono text-[10px] font-bold">{{ t('builder.cellBridge') }}</span>
                             </template>
                         </button>
                     </template>
                 </div>
 
                 <p class="mt-3 text-center text-xs text-stone-500 dark:text-stone-400">
-                    Klik sel untuk memasang <strong class="text-stone-800 dark:text-stone-200">{{ activeTool.toUpperCase() }}</strong>.
-                    Pasangan lengkap: <strong class="font-mono text-signal dark:text-orange-400">{{ boardConfig.pairs.length }}</strong> &middot;
-                    Wall: <strong class="font-mono">{{ walls.length }}</strong> &middot;
-                    Bridge: <strong class="font-mono">{{ bridges.length }}</strong>
+                    {{ t('builder.footerPlacePrefix') }} <strong class="text-stone-800 dark:text-stone-200">{{ activeToolLabel }}</strong>.
+                    {{ t('builder.footerCompletePairs') }} <strong class="font-mono text-signal dark:text-orange-400">{{ boardConfig.pairs.length }}</strong> &middot;
+                    {{ t('builder.footerWall') }} <strong class="font-mono">{{ walls.length }}</strong> &middot;
+                    {{ t('builder.footerBridge') }} <strong class="font-mono">{{ bridges.length }}</strong>
                 </p>
             </div>
         </div>
@@ -496,10 +505,10 @@ function playPublishedLevel() {
             <div class="flex flex-col items-center rounded-2xl border border-paper-border bg-paper-card p-5 shadow-xs dark:border-carbon-border dark:bg-carbon-card lg:col-span-7">
                 <div class="mb-3 flex w-full items-center justify-between text-xs">
                     <span class="font-semibold text-stone-700 dark:text-stone-200">
-                        Selesaikan papan Anda untuk membuktikan <strong>Solvable</strong>
+                        {{ t('builder.testPromptPrefix') }} <strong>{{ t('builder.testPromptStrong') }}</strong>
                     </span>
                     <span class="font-mono font-bold text-signal dark:text-orange-400">
-                        {{ testProgress.connectedCount }}/{{ testProgress.totalPairs }} · {{ testProgress.coveragePct }}% cov
+                        {{ testProgress.connectedCount }}/{{ testProgress.totalPairs }} · {{ testProgress.coveragePct }}% {{ t('builder.covSuffix') }}
                     </span>
                 </div>
 
@@ -519,14 +528,14 @@ function playPublishedLevel() {
                         @click="step = 'design'"
                         class="cursor-pointer rounded-xl border border-paper-border bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-paper-soft dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
                     >
-                        &larr; Kembali Edit Papan
+                        {{ t('builder.backToDesign') }}
                     </button>
                     <button
                         type="button"
                         @click="testPaths = {}"
                         class="cursor-pointer rounded-xl border border-paper-border bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-paper-soft dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
                     >
-                        Reset Jalur Tes
+                        {{ t('builder.resetTestPaths') }}
                     </button>
                 </div>
             </div>
@@ -538,47 +547,47 @@ function playPublishedLevel() {
                         :class="testProgress.allConnected ? 'text-teal-600 dark:text-teal-400' : 'text-stone-400'"
                     />
                     <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">
-                        Detail Publikasi Community
+                        {{ t('builder.publishHeading') }}
                     </h3>
                 </div>
 
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-stone-600 dark:text-stone-300">
-                        Judul Level
+                        {{ t('builder.levelTitleLabel') }}
                     </label>
                     <input
                         v-model="title"
                         type="text"
                         maxlength="80"
-                        placeholder="Misal: Relay Overpass"
+                        :placeholder="t('builder.levelTitlePlaceholder')"
                         class="w-full rounded-xl border border-paper-border bg-paper px-3 py-2 text-sm text-stone-900 focus:border-signal focus:outline-none dark:border-carbon-border dark:bg-carbon dark:text-stone-100"
                     />
                 </div>
 
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-stone-600 dark:text-stone-300">
-                        Nama Pembuat
+                        {{ t('builder.authorLabel') }}
                     </label>
                     <input
                         v-model="authorName"
                         type="text"
                         maxlength="40"
-                        placeholder="Nama Anda"
+                        :placeholder="t('builder.authorPlaceholder')"
                         class="w-full rounded-xl border border-paper-border bg-paper px-3 py-2 text-sm text-stone-900 focus:border-signal focus:outline-none dark:border-carbon-border dark:bg-carbon dark:text-stone-100"
                     />
                 </div>
 
                 <div>
                     <label class="mb-1 block text-xs font-semibold text-stone-600 dark:text-stone-300">
-                        Tingkat Kesulitan
+                        {{ t('builder.difficultyLabel') }}
                     </label>
                     <select
                         v-model="difficulty"
                         class="w-full rounded-xl border border-paper-border bg-paper px-3 py-2 text-sm text-stone-900 focus:border-signal focus:outline-none dark:border-carbon-border dark:bg-carbon dark:text-stone-100"
                     >
-                        <option value="easy">Easy</option>
-                        <option value="medium">Medium</option>
-                        <option value="hard">Hard</option>
+                        <option value="easy">{{ t('difficulty.easy') }}</option>
+                        <option value="medium">{{ t('difficulty.medium') }}</option>
+                        <option value="hard">{{ t('difficulty.hard') }}</option>
                     </select>
                 </div>
 
@@ -591,10 +600,10 @@ function playPublishedLevel() {
                     "
                 >
                     <template v-if="testProgress.allConnected">
-                        <strong>Siap diverifikasi server!</strong> Semua {{ testProgress.totalPairs }} pasangan terhubung ({{ testProgress.coveragePct }}% coverage).
+                        <strong>{{ t('builder.readyTitle') }}</strong> {{ t('builder.readyDesc', { total: testProgress.totalPairs, pct: testProgress.coveragePct }) }}
                     </template>
                     <template v-else>
-                        Hubungkan seluruh pasangan di papan sebelah kiri terlebih dahulu agar solusi Anda bisa dikirim ke <code class="font-mono">POST /api/levels</code>.
+                        {{ t('builder.notReadyPrefix') }} <code class="font-mono">POST /api/levels</code>.
                     </template>
                 </div>
 
@@ -609,7 +618,7 @@ function playPublishedLevel() {
                     class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <Send class="h-4 w-4" />
-                    <span>{{ isPublishing ? 'Memverifikasi di Server...' : 'Verifikasi Server & Publish' }}</span>
+                    <span>{{ isPublishing ? t('builder.publishing') : t('builder.publishBtn') }}</span>
                 </button>
             </div>
         </div>
@@ -623,14 +632,14 @@ function playPublishedLevel() {
                 <Sparkles class="h-7 w-7" />
             </div>
             <h3 class="mt-3 text-xl font-bold text-stone-900 dark:text-stone-100">
-                Level Terverifikasi &amp; Dipublish!
+                {{ t('builder.publishedTitle') }}
             </h3>
             <p class="mt-1 text-sm text-stone-600 dark:text-stone-400">
-                <strong>{{ publishedResult.level.title }}</strong> lulus seluruh pemeriksaan <code class="font-mono">FlowSolutionVerifier</code>.
+                <strong>{{ publishedResult.level.title }}</strong> {{ t('builder.publishedDescSuffix') }} <code class="font-mono">FlowSolutionVerifier</code>.
             </p>
 
             <div class="mt-4 rounded-xl border border-paper-border bg-paper p-3 font-mono text-xs dark:border-carbon-border dark:bg-carbon">
-                <div class="text-[10px] uppercase tracking-wider text-stone-400">Share Link</div>
+                <div class="text-[10px] uppercase tracking-wider text-stone-400">{{ t('builder.shareLinkLabel') }}</div>
                 <div class="mt-1 break-all font-bold text-signal dark:text-orange-400">
                     {{ publishedResult.share_url }}
                 </div>
@@ -644,7 +653,7 @@ function playPublishedLevel() {
                 >
                     <Check v-if="copied" class="h-4 w-4 text-teal-600" />
                     <Copy v-else class="h-4 w-4" />
-                    <span>{{ copied ? 'Tersalin!' : 'Copy Share Link' }}</span>
+                    <span>{{ copied ? t('builder.copied') : t('builder.copyShareLink') }}</span>
                 </button>
                 <button
                     type="button"
@@ -652,14 +661,14 @@ function playPublishedLevel() {
                     class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-signal px-4 py-2 text-xs font-bold text-white hover:bg-signal-hover"
                 >
                     <Play class="h-4 w-4 fill-current" />
-                    <span>Mainkan Level Ini</span>
+                    <span>{{ t('builder.playThisLevel') }}</span>
                 </button>
                 <button
                     type="button"
                     @click="clearDesign"
                     class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-paper-border px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-paper-soft dark:border-carbon-border dark:text-stone-300 dark:hover:bg-carbon-soft"
                 >
-                    Buat Level Baru
+                    {{ t('builder.createNewLevel') }}
                 </button>
             </div>
         </div>
