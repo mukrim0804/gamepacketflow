@@ -2,8 +2,10 @@
 import { Trophy, Play, Star, ShieldCheck, X, Clock } from 'lucide-vue-next';
 import { useGameStore } from '@/stores/gameStore';
 import { formatDuration } from '@/utils/flowRules';
+import { useI18n } from '@/i18n';
 
 const store = useGameStore();
+const { t, formatNumber } = useI18n();
 
 function rankBadgeClass(rank) {
     if (rank === 1) return 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40';
@@ -28,7 +30,7 @@ function rankBadgeClass(rank) {
                     </div>
                     <div>
                         <h2 class="text-base font-bold text-stone-900 dark:text-stone-100">
-                            Leaderboard Terverifikasi
+                            {{ t('leaderboard.title') }}
                         </h2>
                         <p class="text-xs text-stone-500 dark:text-stone-400">
                             {{ store.currentLevel?.title }} &middot;
@@ -41,7 +43,7 @@ function rankBadgeClass(rank) {
                     type="button"
                     @click="store.leaderboardModalOpen = false"
                     class="cursor-pointer rounded-lg p-1.5 text-stone-400 transition-colors hover:bg-paper-soft hover:text-stone-800 dark:hover:bg-carbon-soft dark:hover:text-white"
-                    aria-label="Tutup leaderboard"
+                    :aria-label="t('leaderboard.closeAria')"
                 >
                     <X class="h-5 w-5" />
                 </button>
@@ -53,7 +55,7 @@ function rankBadgeClass(rank) {
                     v-if="store.leaderboard.length === 0"
                     class="rounded-xl border border-dashed border-paper-border p-8 text-center text-sm text-stone-500 dark:border-carbon-border dark:text-stone-400"
                 >
-                    Belum ada skor tercatat untuk level ini. Jadilah juara pertama!
+                    {{ t('leaderboard.empty') }}
                 </div>
 
                 <div v-else class="space-y-2">
@@ -88,7 +90,7 @@ function rankBadgeClass(rank) {
                                         <Clock class="h-3 w-3" />
                                         {{ formatDuration(entry.duration_ms) }}
                                     </span>
-                                    <span>{{ entry.coverage_pct }}% cov</span>
+                                    <span>{{ entry.coverage_pct }}% {{ t('leaderboard.covSuffix') }}</span>
                                     <span class="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400" :title="`SHA-256: ${entry.verified_hash}`">
                                         <ShieldCheck class="h-3 w-3" />
                                         {{ String(entry.verified_hash || '').slice(0, 8) }}
@@ -100,9 +102,9 @@ function rankBadgeClass(rank) {
                         <div class="flex items-center gap-3">
                             <div class="text-right">
                                 <div class="font-mono text-sm font-bold text-signal dark:text-orange-400">
-                                    {{ entry.score.toLocaleString('id-ID') }}
+                                    {{ formatNumber(entry.score) }}
                                 </div>
-                                <div class="text-[10px] uppercase tracking-wider text-stone-400">PTS</div>
+                                <div class="text-[10px] uppercase tracking-wider text-stone-400">{{ t('leaderboard.ptsLabel') }}</div>
                             </div>
 
                             <button
@@ -111,7 +113,7 @@ function rankBadgeClass(rank) {
                                 class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-signal dark:bg-signal dark:hover:bg-signal-hover"
                             >
                                 <Play class="h-3.5 w-3.5 fill-current" />
-                                <span>Tonton Replay</span>
+                                <span>{{ t('leaderboard.watchReplay') }}</span>
                             </button>
                         </div>
                     </div>
