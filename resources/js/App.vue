@@ -12,6 +12,7 @@ import {
     Cpu,
     Globe,
     Infinity as InfinityIcon,
+    Languages,
     Lightbulb,
     Moon,
     Pause,
@@ -32,6 +33,7 @@ import {
 } from 'lucide-vue-next';
 import { useGameStore } from '@/stores/gameStore';
 import { formatDuration } from '@/utils/flowRules';
+import { useI18n } from '@/i18n';
 import FlowBoard from '@/components/Flow/FlowBoard.vue';
 import GuideBanner from '@/components/Flow/GuideBanner.vue';
 import LeaderboardModal from '@/components/Flow/LeaderboardModal.vue';
@@ -40,6 +42,7 @@ import LevelBuilder from '@/components/Flow/LevelBuilder.vue';
 import ResetModal from '@/components/Flow/ResetModal.vue';
 
 const store = useGameStore();
+const { locale, t, toggleLocale, formatNumber } = useI18n();
 const cfg = window.__PACKETFLOW_CONFIG__ || {};
 const portfolioUrl = cfg.portfolioUrl || 'https://mukrim.my.id';
 
@@ -76,7 +79,7 @@ async function copyCurrentShareLink() {
     try {
         await navigator.clipboard.writeText(url);
         copiedShare.value = true;
-        store.showToast(`Share link ${store.currentLevel.share_code} disalin!`, 'success');
+        store.showToast(t('toasts.shareCopied', { code: store.currentLevel.share_code }), 'success');
         setTimeout(() => {
             copiedShare.value = false;
         }, 2000);
@@ -89,6 +92,12 @@ function difficultyBadge(diff) {
     if (diff === 'easy') return 'bg-teal-600/12 text-teal-800 dark:text-teal-300 border-teal-600/30';
     if (diff === 'medium') return 'bg-amber-600/15 text-amber-800 dark:text-amber-300 border-amber-600/35';
     return 'bg-rose-600/12 text-rose-800 dark:text-rose-300 border-rose-600/30';
+}
+
+function difficultyLabel(diff) {
+    const key = `difficulty.${diff}`;
+    const label = t(key);
+    return label === key ? diff : label;
 }
 
 function switchTab(nextMode) {
@@ -113,7 +122,7 @@ function switchTab(nextMode) {
 
 function handleBlocked(reason) {
     if (reason === 'bridge_turn_forbidden') {
-        store.showToast('Di sel Bridge, jalur harus melintas lurus tegak lurus (tidak boleh belok).', 'info');
+        store.showToast(t('toasts.bridgeTurnForbidden'), 'info');
     }
 }
 
@@ -141,11 +150,11 @@ onMounted(() => {
                                 PacketFlow
                             </h1>
                             <span class="hidden rounded-md border border-paper-border bg-paper-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-stone-700 dark:border-carbon-border dark:bg-carbon-soft dark:text-orange-300 sm:inline-flex">
-                                60FPS · ANTI-CHEAT
+                                {{ t('header.badge') }}
                             </span>
                         </div>
                         <p class="hidden text-[11px] text-stone-500 dark:text-stone-400 md:block">
-                            Tactile Circuit Routing &middot; Server-Verified Laravel + Vue 3
+                            {{ t('header.subtitle') }}
                         </p>
                     </div>
                 </div>
@@ -163,7 +172,7 @@ onMounted(() => {
                         "
                     >
                         <Compass class="h-3.5 w-3.5" />
-                        <span>Campaign</span>
+                        <span>{{ t('nav.campaign') }}</span>
                         <span class="font-mono text-[10px] opacity-75">({{ store.campaignLevels.length }})</span>
                     </button>
 
@@ -178,7 +187,7 @@ onMounted(() => {
                         "
                     >
                         <Calendar class="h-3.5 w-3.5" />
-                        <span>Daily</span>
+                        <span>{{ t('nav.daily') }}</span>
                     </button>
 
                     <button
@@ -192,7 +201,7 @@ onMounted(() => {
                         "
                     >
                         <Globe class="h-3.5 w-3.5" />
-                        <span>Community</span>
+                        <span>{{ t('nav.community') }}</span>
                         <span class="font-mono text-[10px] opacity-75">({{ store.communityLevels.length }})</span>
                     </button>
 
@@ -207,7 +216,7 @@ onMounted(() => {
                         "
                     >
                         <Wrench class="h-3.5 w-3.5" />
-                        <span>Builder</span>
+                        <span>{{ t('nav.builder') }}</span>
                     </button>
                 </nav>
 
@@ -221,12 +230,12 @@ onMounted(() => {
                                 type="text"
                                 maxlength="40"
                                 class="w-28 rounded-lg border border-signal bg-white px-2 py-1 text-xs text-stone-900 focus:outline-none dark:bg-carbon dark:text-stone-100"
-                                placeholder="Nama Anda"
+                                :placeholder="t('header.playerPlaceholder')"
                             />
                             <button
                                 type="submit"
                                 class="cursor-pointer rounded-lg bg-signal p-1.5 text-white hover:bg-signal-hover"
-                                title="Simpan nama"
+                                :title="t('header.saveNameTitle')"
                             >
                                 <Check class="h-3.5 w-3.5" />
                             </button>
@@ -236,19 +245,33 @@ onMounted(() => {
                             type="button"
                             @click="draftName = store.playerName; editingName = true"
                             class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-paper-border bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition-colors hover:border-signal dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
-                            title="Klik untuk ganti nama di Leaderboard"
+                            :title="t('header.editNameTitle')"
                         >
                             <User class="h-3.5 w-3.5 text-signal dark:text-orange-400" />
                             <span class="max-w-24 truncate">{{ store.playerName }}</span>
                         </button>
                     </div>
 
+                    <!-- Language Toggle (ID / EN) - 1-click cross-subdomain sync -->
+                    <button
+                        type="button"
+                        @click="toggleLocale"
+                        class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-paper-border bg-white px-2 py-1.5 font-mono text-[11px] font-semibold text-stone-700 transition-colors hover:border-signal dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
+                        :title="t('header.langToggleTitle')"
+                        :aria-label="t('header.langToggleAria')"
+                    >
+                        <Languages class="h-3.5 w-3.5 text-signal dark:text-orange-400" />
+                        <span :class="locale === 'id' ? 'font-bold text-signal dark:text-orange-400' : 'text-stone-400 dark:text-stone-500'">ID</span>
+                        <span class="text-stone-300 dark:text-stone-600">/</span>
+                        <span :class="locale === 'en' ? 'font-bold text-signal dark:text-orange-400' : 'text-stone-400 dark:text-stone-500'">EN</span>
+                    </button>
+
                     <!-- Sound Toggle -->
                     <button
                         type="button"
                         @click="store.toggleSound()"
                         class="cursor-pointer rounded-lg border border-paper-border bg-white p-1.5 text-stone-600 transition-colors hover:border-signal hover:text-signal dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-300"
-                        :title="store.soundEnabled ? 'Matikan audio synth' : 'Aktifkan audio synth'"
+                        :title="store.soundEnabled ? t('header.muteAudioTitle') : t('header.enableAudioTitle')"
                     >
                         <Volume2 v-if="store.soundEnabled" class="h-4 w-4 text-signal dark:text-orange-400" />
                         <VolumeX v-else class="h-4 w-4 text-stone-400" />
@@ -259,11 +282,11 @@ onMounted(() => {
                         type="button"
                         @click="store.toggleTheme()"
                         class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-paper-border bg-white px-2 py-1.5 text-xs font-semibold text-stone-700 transition-colors hover:border-signal hover:text-signal dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
-                        :title="store.theme === 'dark' ? 'Ubah ke Studio Paper (Light)' : 'Ubah ke Carbon PCB (Dark)'"
+                        :title="store.theme === 'dark' ? t('header.switchToLightTitle') : t('header.switchToDarkTitle')"
                     >
                         <Sun v-if="store.theme === 'dark'" class="h-3.5 w-3.5 text-amber-400" />
                         <Moon v-else class="h-3.5 w-3.5 text-stone-700" />
-                        <span class="hidden md:inline">{{ store.theme === 'dark' ? 'Paper' : 'Carbon' }}</span>
+                        <span class="hidden md:inline">{{ store.theme === 'dark' ? t('header.themeLightLabel') : t('header.themeDarkLabel') }}</span>
                     </button>
 
                     <!-- Verifier Inspector Toggle -->
@@ -276,10 +299,10 @@ onMounted(() => {
                                 ? 'border-signal bg-signal text-white'
                                 : 'border-paper-border bg-white text-stone-700 hover:border-signal dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200'
                         "
-                        title="Buka panel Verifier Inspector (JSON payload & anti-cheat server)"
+                        :title="t('header.inspectorTitle')"
                     >
                         <Terminal class="h-3.5 w-3.5" />
-                        <span class="hidden sm:inline">Inspector</span>
+                        <span class="hidden sm:inline">{{ t('header.inspectorLabel') }}</span>
                     </button>
 
                     <!-- Portfolio Link -->
@@ -340,20 +363,20 @@ onMounted(() => {
                         <div class="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
                             <div class="flex items-center gap-2 font-mono text-xs font-bold text-amber-800 dark:text-amber-300">
                                 <Calendar class="h-4 w-4" />
-                                <span>DAILY CHALLENGE</span>
+                                <span>{{ t('sidebar.dailyBadge') }}</span>
                             </div>
                             <h2 class="mt-2 text-base font-bold text-stone-900 dark:text-stone-100">
-                                {{ store.currentLevel?.title || 'Memuat...' }}
+                                {{ store.currentLevel?.title || t('sidebar.loading') }}
                             </h2>
                             <p class="mt-1 text-xs leading-relaxed text-stone-600 dark:text-stone-300">
-                                1 tantangan unik berganti otomatis setiap hari dengan papan peringkat harian terverifikasi.
+                                {{ t('sidebar.dailyDesc') }}
                             </p>
                             <div class="mt-3 flex flex-wrap gap-2 font-mono text-[11px]">
                                 <span class="rounded-lg border border-paper-border bg-white px-2 py-1 text-stone-700 dark:border-carbon-border dark:bg-carbon dark:text-stone-300">
                                     {{ store.currentLevel?.grid_size }}&times;{{ store.currentLevel?.grid_size }}
                                 </span>
                                 <span class="rounded-lg border border-paper-border bg-white px-2 py-1 text-stone-700 dark:border-carbon-border dark:bg-carbon dark:text-stone-300">
-                                    Clear {{ store.currentLevel?.clear_rate ?? 0 }}%
+                                    {{ t('sidebar.dailyClearRate', { rate: store.currentLevel?.clear_rate ?? 0 }) }}
                                 </span>
                             </div>
                         </div>
@@ -362,17 +385,23 @@ onMounted(() => {
                         <div class="mt-4">
                             <div class="mb-2 flex items-center justify-between">
                                 <h3 class="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                                    Top 5 Hari Ini
+                                    {{ t('sidebar.dailyTop5') }}
                                 </h3>
                                 <button
                                     type="button"
                                     @click="store.leaderboardModalOpen = true"
                                     class="cursor-pointer text-[11px] font-semibold text-signal hover:underline dark:text-orange-400"
                                 >
-                                    Semua &rarr;
+                                    {{ t('sidebar.dailySeeAll') }}
                                 </button>
                             </div>
-                            <div class="space-y-1.5">
+                            <div
+                                v-if="store.leaderboard.length === 0"
+                                class="rounded-xl border border-dashed border-paper-border p-4 text-center text-xs text-stone-500 dark:border-carbon-border dark:text-stone-400"
+                            >
+                                {{ t('sidebar.dailyEmpty') }}
+                            </div>
+                            <div v-else class="space-y-1.5">
                                 <div
                                     v-for="entry in store.leaderboard.slice(0, 5)"
                                     :key="entry.id"
@@ -388,7 +417,7 @@ onMounted(() => {
                                         class="inline-flex cursor-pointer items-center gap-1 rounded bg-signal/15 px-2 py-0.5 font-mono text-[10px] font-bold text-signal hover:bg-signal hover:text-white dark:text-orange-300"
                                     >
                                         <Play class="h-2.5 w-2.5 fill-current" />
-                                        {{ entry.score }}
+                                        {{ formatNumber(entry.score) }}
                                     </button>
                                 </div>
                             </div>
@@ -398,7 +427,7 @@ onMounted(() => {
                     <template v-else>
                         <div class="mb-3 flex items-center justify-between px-1">
                             <h2 class="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                                {{ store.mode === 'campaign' ? '12 Campaign + Endless ∞' : 'Community Levels' }}
+                                {{ store.mode === 'campaign' ? t('sidebar.campaignHeading') : t('sidebar.communityHeading') }}
                             </h2>
                             <button
                                 v-if="store.mode === 'community'"
@@ -406,11 +435,18 @@ onMounted(() => {
                                 @click="switchTab('builder')"
                                 class="cursor-pointer rounded-lg bg-signal px-2.5 py-1 text-[11px] font-bold text-white hover:bg-signal-hover"
                             >
-                                + Buat Level
+                                {{ t('sidebar.createLevel') }}
                             </button>
                         </div>
 
-                        <div class="max-h-140 space-y-1.5 overflow-y-auto pr-1">
+                        <div
+                            v-if="store.mode === 'community' && visibleLevelList.length === 0"
+                            class="rounded-xl border border-dashed border-paper-border p-6 text-center text-xs text-stone-500 dark:border-carbon-border dark:text-stone-400"
+                        >
+                            {{ t('sidebar.communityEmpty') }}
+                        </div>
+
+                        <div v-else class="max-h-140 space-y-1.5 overflow-y-auto pr-1">
                             <button
                                 v-for="(lvl, index) in visibleLevelList"
                                 :key="lvl.share_code"
@@ -443,7 +479,7 @@ onMounted(() => {
                                             class="rounded border px-1 py-0.5 capitalize"
                                             :class="difficultyBadge(lvl.difficulty)"
                                         >
-                                            {{ lvl.difficulty }}
+                                            {{ difficultyLabel(lvl.difficulty) }}
                                         </span>
                                         <span v-if="lvl.bridges_count > 0" class="text-signal dark:text-orange-400">
                                             {{ lvl.bridges_count }}B
@@ -475,7 +511,7 @@ onMounted(() => {
                                             13
                                         </span>
                                         <span class="truncate text-xs font-bold text-stone-900 dark:text-stone-100">
-                                            Endless Protocol
+                                            {{ t('sidebar.endlessTitle') }}
                                         </span>
                                         <InfinityIcon class="h-3.5 w-3.5 shrink-0 text-signal dark:text-orange-400" />
                                     </div>
@@ -483,10 +519,10 @@ onMounted(() => {
                                         <span>6×6–8×8</span>
                                         <span>&middot;</span>
                                         <span class="rounded border border-signal/35 bg-signal/10 px-1 py-0.5 font-bold text-signal dark:text-orange-300">
-                                            Random ∞
+                                            {{ t('sidebar.endlessRandomBadge') }}
                                         </span>
                                         <span v-if="store.bestEndlessStreak > 0" class="text-teal-700 dark:text-teal-400">
-                                            &middot; Best #{{ store.bestEndlessStreak }}
+                                            &middot; {{ t('sidebar.endlessBest', { count: store.bestEndlessStreak }) }}
                                         </span>
                                     </div>
                                 </div>
@@ -516,7 +552,7 @@ onMounted(() => {
                                         type="button"
                                         @click="copyCurrentShareLink"
                                         class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-paper-border bg-paper-soft px-2 py-0.5 font-mono text-[11px] font-bold text-stone-700 transition-colors hover:border-signal hover:text-signal dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-300"
-                                        title="Copy link level ini"
+                                        :title="t('board.copyLinkTitle')"
                                     >
                                         <span>{{ store.currentLevel.share_code }}</span>
                                         <Check v-if="copiedShare" class="h-3 w-3 text-teal-600" />
@@ -526,22 +562,22 @@ onMounted(() => {
                                         class="rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase"
                                         :class="difficultyBadge(store.currentLevel.difficulty)"
                                     >
-                                        {{ store.currentLevel.difficulty }}
+                                        {{ difficultyLabel(store.currentLevel.difficulty) }}
                                     </span>
                                 </div>
                                 <p v-if="store.isEndless" class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
                                     <span>
-                                        Generated in <strong class="font-mono text-teal-700 dark:text-teal-400">{{ store.endlessGenerationMs ?? '—' }}ms</strong>
+                                        {{ t('board.generatedIn') }} <strong class="font-mono text-teal-700 dark:text-teal-400">{{ store.endlessGenerationMs ?? '—' }}ms</strong>
                                     </span>
                                     <span>&middot;</span>
                                     <span>
-                                        Streak: <strong class="font-mono text-signal dark:text-orange-400">{{ store.endlessStreak }}</strong>
-                                        (Best: <strong class="font-mono">{{ store.bestEndlessStreak }}</strong>)
+                                        {{ t('board.streak') }} <strong class="font-mono text-signal dark:text-orange-400">{{ store.endlessStreak }}</strong>
+                                        ({{ t('board.best') }} <strong class="font-mono">{{ store.bestEndlessStreak }}</strong>)
                                     </span>
                                 </p>
                                 <p v-else class="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
-                                    oleh <strong>{{ store.currentLevel.author_name }}</strong> &middot;
-                                    Clear Rate <strong class="font-mono text-teal-700 dark:text-teal-400">{{ store.currentLevel.clear_rate }}%</strong>
+                                    {{ t('board.byAuthor') }} <strong>{{ store.currentLevel.author_name }}</strong> &middot;
+                                    {{ t('board.clearRate') }} <strong class="font-mono text-teal-700 dark:text-teal-400">{{ store.currentLevel.clear_rate }}%</strong>
                                     ({{ store.currentLevel.clears_count }}/{{ store.currentLevel.attempts_count }})
                                 </p>
                             </div>
@@ -549,7 +585,7 @@ onMounted(() => {
                             <!-- Live Stats Pills -->
                             <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
                                 <div class="rounded-xl border border-paper-border bg-paper px-3 py-1.5 dark:border-carbon-border dark:bg-carbon">
-                                    <span class="block text-[9px] uppercase text-stone-400">Timer</span>
+                                    <span class="block text-[9px] uppercase text-stone-400">{{ t('board.statTimer') }}</span>
                                     <span class="flex items-center gap-1 font-bold text-stone-900 dark:text-stone-100">
                                         <Clock class="h-3 w-3 text-signal dark:text-orange-400" />
                                         {{ formatDuration(store.elapsedMs) }}
@@ -557,14 +593,14 @@ onMounted(() => {
                                 </div>
 
                                 <div class="rounded-xl border border-paper-border bg-paper px-3 py-1.5 dark:border-carbon-border dark:bg-carbon">
-                                    <span class="block text-[9px] uppercase text-stone-400">Pairs</span>
+                                    <span class="block text-[9px] uppercase text-stone-400">{{ t('board.statPairs') }}</span>
                                     <span class="font-bold text-signal dark:text-orange-400">
                                         {{ store.progress.connectedCount }}/{{ store.progress.totalPairs }}
                                     </span>
                                 </div>
 
                                 <div class="rounded-xl border border-paper-border bg-paper px-3 py-1.5 dark:border-carbon-border dark:bg-carbon">
-                                    <span class="block text-[9px] uppercase text-stone-400">Coverage</span>
+                                    <span class="block text-[9px] uppercase text-stone-400">{{ t('board.statCoverage') }}</span>
                                     <span
                                         class="font-bold"
                                         :class="store.progress.coveragePct >= 100 ? 'text-teal-600 dark:text-teal-400' : 'text-amber-600 dark:text-amber-400'"
@@ -590,7 +626,7 @@ onMounted(() => {
                         >
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="font-mono text-[10px] font-bold uppercase text-amber-800 dark:text-amber-300">
-                                    Grid:
+                                    {{ t('board.gridLabel') }}
                                 </span>
                                 <button
                                     v-for="opt in [null, 5, 6, 7, 8]"
@@ -605,7 +641,7 @@ onMounted(() => {
                                             : 'border-paper-border bg-white text-stone-600 hover:border-signal dark:border-carbon-border dark:bg-carbon dark:text-stone-300'
                                     "
                                 >
-                                    {{ opt === null ? 'Auto' : `${opt}×${opt}` }}
+                                    {{ opt === null ? t('board.gridAuto') : `${opt}×${opt}` }}
                                 </button>
                             </div>
 
@@ -616,7 +652,7 @@ onMounted(() => {
                                 class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-stone-900 px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-signal disabled:opacity-50 dark:bg-signal dark:hover:bg-signal-hover"
                             >
                                 <Shuffle class="h-3 w-3" :class="{ 'animate-spin': store.generatingEndless }" />
-                                <span>Acak Map Baru</span>
+                                <span>{{ t('board.rerollMap') }}</span>
                             </button>
                         </div>
 
@@ -628,10 +664,10 @@ onMounted(() => {
                             <div class="flex items-center gap-2">
                                 <span class="inline-flex h-2 w-2 animate-pulse rounded-full bg-signal" />
                                 <span class="font-bold text-stone-900 dark:text-orange-200">
-                                    WATCH REPLAY: {{ store.replayState.run?.player_name }}
+                                    {{ t('board.watchReplayPrefix') }} {{ store.replayState.run?.player_name }}
                                 </span>
                                 <span class="font-mono text-[11px] text-stone-600 dark:text-stone-300">
-                                    ({{ store.replayState.run?.score }} pts · {{ formatDuration(store.replayState.run?.duration_ms) }})
+                                    ({{ formatNumber(store.replayState.run?.score) }} {{ t('board.pts') }} · {{ formatDuration(store.replayState.run?.duration_ms) }})
                                 </span>
                             </div>
                             <div class="flex items-center gap-1.5">
@@ -642,7 +678,7 @@ onMounted(() => {
                                 >
                                     <Pause v-if="store.replayState.playing" class="h-3 w-3" />
                                     <Play v-else class="h-3 w-3 fill-current" />
-                                    <span>{{ store.replayState.playing ? 'Jeda' : 'Putar' }}</span>
+                                    <span>{{ store.replayState.playing ? t('board.replayPause') : t('board.replayPlay') }}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -650,7 +686,7 @@ onMounted(() => {
                                     class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-paper-border bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-paper-soft dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
                                 >
                                     <X class="h-3 w-3" />
-                                    <span>Keluar Replay</span>
+                                    <span>{{ t('board.replayExit') }}</span>
                                 </button>
                             </div>
                         </div>
@@ -681,7 +717,7 @@ onMounted(() => {
                                         <div class="flex items-center gap-2">
                                             <span class="inline-flex items-center gap-1 rounded-full bg-teal-700 px-2.5 py-0.5 font-mono text-[10px] font-bold text-white">
                                                 <ShieldCheck class="h-3 w-3" />
-                                                SERVER VERIFIED
+                                                {{ t('board.serverVerified') }}
                                             </span>
                                             <span class="inline-flex items-center gap-0.5">
                                                 <Star
@@ -697,15 +733,15 @@ onMounted(() => {
                                             </span>
                                         </div>
                                         <h3 class="mt-1.5 text-base font-bold text-stone-900 dark:text-stone-100">
-                                            Sirkuit Terhubung! Skor:
+                                            {{ t('board.victoryHeading') }}
                                             <span class="font-mono text-signal dark:text-orange-400">
-                                                {{ store.victoryResult.run.score.toLocaleString('id-ID') }} pts
+                                                {{ formatNumber(store.victoryResult.run.score) }} {{ t('board.pts') }}
                                             </span>
                                         </h3>
                                         <p class="mt-0.5 font-mono text-[11px] text-stone-600 dark:text-stone-300">
-                                            Waktu: {{ formatDuration(store.victoryResult.run.duration_ms) }} &middot;
-                                            Coverage: {{ store.victoryResult.run.coverage_pct }}% &middot;
-                                            Hash: {{ String(store.victoryResult.run.verified_hash).slice(0, 12) }}…
+                                            {{ t('board.victoryTime') }} {{ formatDuration(store.victoryResult.run.duration_ms) }} &middot;
+                                            {{ t('board.victoryCoverage') }} {{ store.victoryResult.run.coverage_pct }}% &middot;
+                                            {{ t('board.victoryHash') }} {{ String(store.victoryResult.run.verified_hash).slice(0, 12) }}…
                                         </p>
                                     </div>
 
@@ -717,7 +753,7 @@ onMounted(() => {
                                             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-paper-border bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:border-amber-500 dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
                                         >
                                             <Trophy class="h-3.5 w-3.5 text-amber-500" />
-                                            Leaderboard
+                                            {{ t('board.btnLeaderboard') }}
                                         </button>
                                         <button
                                             type="button"
@@ -725,7 +761,7 @@ onMounted(() => {
                                             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-paper-border bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:border-signal dark:border-carbon-border dark:bg-carbon-soft dark:text-stone-200"
                                         >
                                             <RotateCcw class="h-3.5 w-3.5" />
-                                            Ulangi
+                                            {{ t('board.btnRetry') }}
                                         </button>
                                         <button
                                             v-if="hasNextCampaign"
@@ -735,12 +771,12 @@ onMounted(() => {
                                             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-signal px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-signal-hover disabled:opacity-50"
                                         >
                                             <span v-if="store.isEndless">
-                                                Stage #{{ store.endlessStage + 1 }} (Map Baru)
+                                                {{ t('board.btnNextEndless', { stage: store.endlessStage + 1 }) }}
                                             </span>
                                             <span v-else-if="isLastCampaignLevel">
-                                                Lanjut Level 13 (Endless ∞)
+                                                {{ t('board.btnContinueEndless') }}
                                             </span>
-                                            <span v-else>Level Berikutnya</span>
+                                            <span v-else>{{ t('board.btnNextLevel') }}</span>
                                             <ChevronRight class="h-4 w-4" />
                                         </button>
                                     </div>
@@ -758,7 +794,7 @@ onMounted(() => {
                                     class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-paper-border bg-paper px-3 py-2 text-xs font-semibold text-stone-700 transition-colors hover:border-stone-500 hover:bg-white disabled:cursor-not-allowed disabled:opacity-45 dark:border-carbon-border dark:bg-carbon dark:text-stone-200 dark:hover:border-stone-500"
                                 >
                                     <Undo2 class="h-3.5 w-3.5" />
-                                    <span>Undo</span>
+                                    <span>{{ t('board.btnUndo') }}</span>
                                 </button>
 
                                 <button
@@ -767,7 +803,7 @@ onMounted(() => {
                                     class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-paper-border bg-paper px-3 py-2 text-xs font-semibold text-stone-700 transition-colors hover:border-stone-500 hover:bg-white dark:border-carbon-border dark:bg-carbon dark:text-stone-200 dark:hover:border-stone-500"
                                 >
                                     <RotateCcw class="h-3.5 w-3.5" />
-                                    <span>Reset</span>
+                                    <span>{{ t('board.btnReset') }}</span>
                                 </button>
 
                                 <button
@@ -775,10 +811,10 @@ onMounted(() => {
                                     :disabled="store.replayState.active || Boolean(store.victoryResult)"
                                     @click="store.requestHint()"
                                     class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/70 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50"
-                                    title="Buka 1 jalur solusi resmi dari server"
+                                    :title="t('board.btnHintTitle')"
                                 >
                                     <Lightbulb class="h-3.5 w-3.5" />
-                                    <span>Hint (1 Jalur)</span>
+                                    <span>{{ t('board.btnHint') }}</span>
                                 </button>
                             </div>
 
@@ -790,7 +826,7 @@ onMounted(() => {
                                 class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-signal disabled:opacity-50 dark:bg-signal dark:hover:bg-signal-hover"
                             >
                                 <Shuffle class="h-3.5 w-3.5" />
-                                <span>Skip ke Stage #{{ store.endlessStage + 1 }}</span>
+                                <span>{{ t('board.btnSkipEndless', { stage: store.endlessStage + 1 }) }}</span>
                             </button>
 
                             <button
@@ -800,7 +836,7 @@ onMounted(() => {
                                 class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-signal dark:bg-signal dark:hover:bg-signal-hover"
                             >
                                 <Trophy class="h-3.5 w-3.5 text-amber-400 dark:text-amber-100" />
-                                <span>Leaderboard &amp; Replay ({{ store.leaderboard.length }})</span>
+                                <span>{{ t('board.btnLeaderboardReplay', { count: store.leaderboard.length }) }}</span>
                             </button>
                         </div>
                     </div>
@@ -809,7 +845,7 @@ onMounted(() => {
                         v-else
                         class="flex h-96 items-center justify-center rounded-2xl border border-paper-border bg-paper-card text-sm text-stone-500 dark:border-carbon-border dark:bg-carbon-card"
                     >
-                        Memuat sirkuit PacketFlow...
+                        {{ t('board.loadingCircuit') }}
                     </div>
                 </section>
 
