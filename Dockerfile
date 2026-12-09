@@ -79,11 +79,12 @@ RUN sed -i 's/\r$//' /usr/local/bin/packetflow-entrypoint.sh \
         storage/framework/views \
         storage/logs \
         bootstrap/cache \
-    && chown -R 1000:1000 storage bootstrap/cache \
-    && su -s /bin/sh appuser -c "php artisan package:discover --ansi" \
-    && su -s /bin/sh appuser -c "php-fpm -t"
+    && chown -R 1000:1000 storage bootstrap/cache
 
 USER appuser
+
+RUN php artisan package:discover --ansi \
+    && php-fpm -t
 
 EXPOSE 9000
 
