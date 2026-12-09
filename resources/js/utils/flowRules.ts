@@ -1,21 +1,54 @@
-export function cellKey(r, c) {
+import type {
+    BoardConfig,
+    BoardProgress,
+    ExtendPathResult,
+    FlowColor,
+    GridPoint,
+    NodePair,
+    PathMap,
+    PathSegment,
+} from '@/types/packetflow';
+
+export interface EndpointLookupEntry {
+    color: FlowColor;
+    role: 'start' | 'end';
+}
+
+export interface BoardLookup {
+    walls: Set<string>;
+    bridges: Set<string>;
+    endpoints: Map<string, EndpointLookupEntry>;
+    pairsByColor: Map<string, NodePair>;
+}
+
+export type BridgeAxis = 'H' | 'V' | 'INVALID' | null;
+
+export interface ExtendPathParams {
+    gridSize: number;
+    boardConfig: BoardConfig;
+    paths: PathMap;
+    activeColor: string;
+    targetCell: GridPoint;
+}
+
+export function cellKey(r: number, c: number): string {
     return `${r},${c}`;
 }
 
-export function sameCell(a, b) {
+export function sameCell(a: GridPoint | null | undefined, b: GridPoint | null | undefined): boolean {
     return Boolean(a && b && a[0] === b[0] && a[1] === b[1]);
 }
 
-export function isAdjacent(a, b) {
+export function isAdjacent(a: GridPoint | null | undefined, b: GridPoint | null | undefined): boolean {
     if (!a || !b) return false;
     return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
 }
 
-export function buildBoardLookup(boardConfig) {
-    const walls = new Set();
-    const bridges = new Set();
-    const endpoints = new Map(); // cellKey -> { color, role: 'start'|'end' }
-    const pairsByColor = new Map();
+export function buildBoardLookup(boardConfig: BoardConfig | null | undefined): BoardLookup {
+    const walls = new Set<string>();
+    const bridges = new Set<string>();
+    const endpoints = new Map<string, EndpointLookupEntry>();
+    const pairsByColor = new Map<string, NodePair>();
 
     if (!boardConfig) {
         return { walls, bridges, endpoints, pairsByColor };
@@ -36,7 +69,11 @@ export function buildBoardLookup(boardConfig) {
     return { walls, bridges, endpoints, pairsByColor };
 }
 
-export function isPathConnected(color, path, pairsByColor) {
+export function isPathConnected(
+    color: string,
+    path: PathSegment | null | undefined,
+    pairsByColor: Map<string, NodePair>
+): boolean {
     const pair = pairsByColor.get(color);
     if (!pair || !Array.isArray(path) || path.length < 2) {
         return false;
@@ -50,9 +87,9 @@ export function isPathConnected(color, path, pairsByColor) {
 }
 
 /**
- * Determine which axis ('H' | 'V' | null) a path uses when passing through a bridge cell at index idx.
+ * Determine which axis ('H' | 'V' | 'INVALID' | null) a path uses when passing through a bridge cell at index idx.
  */
-export function getBridgeAxisAt(path, idx) {
+export function getBridgeAxisAt(path: PathSegment | null | undefined, idx: number): BridgeAxis {
     if (!path || idx <= 0) return null;
     const prev = path[idx - 1];
     const curr = path[idx];
@@ -70,9 +107,15 @@ export function getBridgeAxisAt(path, idx) {
 
 /**
  * Attempt to extend activeColor's path to targetCell [r, c].
- * Returns { changed, paths, action: 'step'|'backtrack'|'connect'|'blocked', reason? }
+ * Returns { changed, paths, action: 'step'|'backtrack'|'connect'|'blocked'|'noop', reason? }
  */
-export function tryExtendPath({ gridSize, boardConfig, paths, activeColor, targetCell }) {
+export function tryExtendPath({
+    gridSize,
+    boardConfig,
+    paths,
+    activeColor,
+    targetCell,
+}: ExtendPathParams): ExtendPathResult {
     const [tr, tc] = targetCell;
     if (tr < 0 || tr >= gridSize || tc < 0 || tc >= gridSize) {
         return { changed: false, paths, action: 'blocked', reason: 'out_of_bounds' };
@@ -85,7 +128,9 @@ export function tryExtendPath({ gridSize, boardConfig, paths, activeColor, targe
         return { changed: false, paths, action: 'blocked', reason: 'wall' };
     }
 
-    const currentPath = paths[activeColor] ? paths[activeColor].map((p) => [p[0], p[1]]) : [];
+    const currentPath: PathSegment = paths[activeColor]
+        ? paths[activeColor].map((p): GridPoint => [p[0], p[1]])
+        : [];
     if (currentPath.length === 0) {
         return { changed: false, paths, action: 'blocked', reason: 'no_active_path' };
     }
@@ -134,7 +179,7 @@ export function tryExtendPath({ gridSize, boardConfig, paths, activeColor, targe
     }
 
     const nextPaths = clonePaths(paths);
-    const incomingAxis = head[0] === tr ? 'H' : 'V';
+    const incomingAxis: 'H' | 'V' = head[0] === tr ? 'H' : 'V';
 
     // Handle target cell occupancy by other colors
     if (bridges.has(tKey)) {
@@ -167,7 +212,7 @@ export function tryExtendPath({ gridSize, boardConfig, paths, activeColor, targe
         }
     }
 
-    const updatedPath = [...currentPath, [tr, tc]];
+    const updatedPath: PathSegment = [...currentPath, [tr, tc]];
     nextPaths[activeColor] = updatedPath;
 
     const nowConnected = isPathConnected(activeColor, updatedPath, pairsByColor);
@@ -179,7 +224,11 @@ export function tryExtendPath({ gridSize, boardConfig, paths, activeColor, targe
     };
 }
 
-export function computeBoardProgress(gridSize, boardConfig, paths) {
+export function computeBoardProgress(
+    gridSize: number,
+    boardConfig: BoardConfig | null | undefined,
+    paths: PathMap
+): BoardProgress {
     if (!boardConfig) {
         return {
             connectedCount: 0,
@@ -195,8 +244,8 @@ export function computeBoardProgress(gridSize, boardConfig, paths) {
     const { walls, pairsByColor } = buildBoardLookup(boardConfig);
     const totalPairs = (boardConfig.pairs || []).length;
     const totalPlayable = Math.max(1, gridSize * gridSize - walls.size);
-    const covered = new Set();
-    const connectedColors = [];
+    const covered = new Set<string>();
+    const connectedColors: string[] = [];
 
     for (const pair of boardConfig.pairs || []) {
         const path = paths[pair.color];
@@ -221,17 +270,17 @@ export function computeBoardProgress(gridSize, boardConfig, paths) {
     };
 }
 
-export function clonePaths(paths) {
-    const copy = {};
+export function clonePaths(paths: PathMap | null | undefined): PathMap {
+    const copy: PathMap = {};
     for (const [color, coords] of Object.entries(paths || {})) {
         if (Array.isArray(coords) && coords.length > 0) {
-            copy[color] = coords.map((p) => [p[0], p[1]]);
+            copy[color] = coords.map((p): GridPoint => [p[0], p[1]]);
         }
     }
     return copy;
 }
 
-export function formatDuration(ms) {
+export function formatDuration(ms: number | null | undefined): string {
     if (ms === null || ms === undefined || Number.isNaN(Number(ms))) {
         return '--:--';
     }

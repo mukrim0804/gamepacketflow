@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { ref, computed } from 'vue';
 import {
     Check,
@@ -20,30 +20,54 @@ import { COLOR_ORDER, getColorMeta } from '@/utils/colors';
 import { computeBoardProgress, cellKey } from '@/utils/flowRules';
 import { useGameStore } from '@/stores/gameStore';
 import { useI18n } from '@/i18n';
+import type {
+    BoardConfig,
+    BoardProgress,
+    ColorMeta,
+    Difficulty,
+    FlowColor,
+    GridPoint,
+    Level,
+    NodePair,
+    PathMap,
+    PublishLevelResponse,
+} from '@/types/packetflow';
+
+type BuilderStep = 'design' | 'test' | 'published';
+type BuilderTool = FlowColor | 'wall' | 'bridge' | 'erase';
+type CellBadge =
+    | { type: 'wall' }
+    | { type: 'bridge' }
+    | { type: 'node'; color: FlowColor; meta: ColorMeta };
+
+interface PublishedSuccessResult extends PublishLevelResponse {
+    level: Level;
+    share_url: string;
+}
 
 const store = useGameStore();
 const { t } = useI18n();
 
-const step = ref('design'); // design | test | published
-const gridSize = ref(5);
-const activeTool = ref('cyan'); // colorKey | 'wall' | 'bridge' | 'erase'
-const title = ref('');
-const authorName = ref(store.playerName || 'Community Architect');
-const difficulty = ref('medium');
+const step = ref<BuilderStep>('design');
+const gridSize = ref<number>(5);
+const activeTool = ref<BuilderTool>('cyan');
+const title = ref<string>('');
+const authorName = ref<string>(store.playerName || 'Community Architect');
+const difficulty = ref<Difficulty>('medium');
 
-const pairPoints = ref({});
-const walls = ref([]);
-const bridges = ref([]);
+const pairPoints = ref<Partial<Record<FlowColor, GridPoint[]>>>({});
+const walls = ref<GridPoint[]>([]);
+const bridges = ref<GridPoint[]>([]);
 
-const testPaths = ref({});
-const powerSurgeTick = ref(0);
-const isPublishing = ref(false);
-const publishError = ref('');
-const publishedResult = ref(null);
-const copied = ref(false);
+const testPaths = ref<PathMap>({});
+const powerSurgeTick = ref<number>(0);
+const isPublishing = ref<boolean>(false);
+const publishError = ref<string>('');
+const publishedResult = ref<PublishedSuccessResult | null>(null);
+const copied = ref<boolean>(false);
 
-const boardConfig = computed(() => {
-    const pairs = [];
+const boardConfig = computed<BoardConfig>(() => {
+    const pairs: NodePair[] = [];
     for (const color of COLOR_ORDER) {
         const pts = pairPoints.value[color] || [];
         if (pts.length === 2) {
@@ -57,31 +81,31 @@ const boardConfig = computed(() => {
     };
 });
 
-const incompleteColors = computed(() =>
+const incompleteColors = computed<FlowColor[]>(() =>
     COLOR_ORDER.filter((c) => (pairPoints.value[c]?.length || 0) === 1)
 );
 
-const canEnterTest = computed(
+const canEnterTest = computed<boolean>(
     () => boardConfig.value.pairs.length >= 2 && incompleteColors.value.length === 0
 );
 
-const testProgress = computed(() =>
+const testProgress = computed<BoardProgress>(() =>
     computeBoardProgress(gridSize.value, boardConfig.value, testPaths.value)
 );
 
-const activeToolLabel = computed(() => {
+const activeToolLabel = computed<string>(() => {
     if (activeTool.value === 'wall') return t('builder.toolWall').toUpperCase();
     if (activeTool.value === 'bridge') return t('builder.toolBridge').toUpperCase();
     if (activeTool.value === 'erase') return t('builder.toolErase').toUpperCase();
     return activeTool.value.toUpperCase();
 });
 
-function setGridSize(nextSize) {
+function setGridSize(nextSize: number): void {
     gridSize.value = nextSize;
     clearDesign();
 }
 
-function clearDesign() {
+function clearDesign(): void {
     pairPoints.value = {};
     walls.value = [];
     bridges.value = [];
@@ -91,7 +115,7 @@ function clearDesign() {
     step.value = 'design';
 }
 
-function loadStarterTemplate() {
+function loadStarterTemplate(): void {
     gridSize.value = 5;
     pairPoints.value = {
         cyan: [
@@ -121,21 +145,25 @@ function loadStarterTemplate() {
     store.showToast(t('builder.templateToast'), 'info');
 }
 
-function removeCellContent(r, c) {
+function removeCellContent(r: number, c: number): void {
     const key = cellKey(r, c);
     walls.value = walls.value.filter(([wr, wc]) => cellKey(wr, wc) !== key);
     bridges.value = bridges.value.filter(([br, bc]) => cellKey(br, bc) !== key);
-    const nextPairs = { ...pairPoints.value };
-    for (const color of Object.keys(nextPairs)) {
-        nextPairs[color] = nextPairs[color].filter(([pr, pc]) => cellKey(pr, pc) !== key);
-        if (nextPairs[color].length === 0) {
+    const nextPairs: Partial<Record<FlowColor, GridPoint[]>> = { ...pairPoints.value };
+    for (const color of COLOR_ORDER) {
+        const coords = nextPairs[color];
+        if (!coords) continue;
+        const filtered = coords.filter(([pr, pc]) => cellKey(pr, pc) !== key);
+        if (filtered.length === 0) {
             delete nextPairs[color];
+        } else {
+            nextPairs[color] = filtered;
         }
     }
     pairPoints.value = nextPairs;
 }
 
-function handleCellClick(r, c) {
+function handleCellClick(r: number, c: number): void {
     publishError.value = '';
     if (activeTool.value === 'erase') {
         removeCellContent(r, c);
@@ -160,13 +188,16 @@ function handleCellClick(r, c) {
         return;
     }
 
-    const color = activeTool.value;
-    const current = [...(pairPoints.value[color] || [])];
+    const color: FlowColor = activeTool.value;
+    const current: GridPoint[] = [...(pairPoints.value[color] || [])];
     const alreadySame = current.findIndex(([pr, pc]) => pr === r && pc === c);
 
     if (alreadySame !== -1) {
         current.splice(alreadySame, 1);
-        const nextPairs = { ...pairPoints.value, [color]: current };
+        const nextPairs: Partial<Record<FlowColor, GridPoint[]>> = {
+            ...pairPoints.value,
+            [color]: current,
+        };
         if (current.length === 0) delete nextPairs[color];
         pairPoints.value = nextPairs;
         return;
@@ -174,7 +205,7 @@ function handleCellClick(r, c) {
 
     removeCellContent(r, c);
 
-    const updated = [...(pairPoints.value[color] || [])];
+    const updated: GridPoint[] = [...(pairPoints.value[color] || [])];
     if (updated.length >= 2) {
         updated.shift();
     }
@@ -182,7 +213,7 @@ function handleCellClick(r, c) {
     pairPoints.value = { ...pairPoints.value, [color]: updated };
 }
 
-function getCellBadge(r, c) {
+function getCellBadge(r: number, c: number): CellBadge | null {
     if (walls.value.some(([wr, wc]) => wr === r && wc === c)) {
         return { type: 'wall' };
     }
@@ -199,7 +230,12 @@ function getCellBadge(r, c) {
     return null;
 }
 
-function enterTestMode() {
+function getCellNodeMeta(r: number, c: number): ColorMeta | null {
+    const badge = getCellBadge(r, c);
+    return badge?.type === 'node' ? badge.meta : null;
+}
+
+function enterTestMode(): void {
     if (!canEnterTest.value) {
         publishError.value = t('builder.errMinPairs');
         return;
@@ -209,12 +245,12 @@ function enterTestMode() {
     step.value = 'test';
 }
 
-function handleTestAllConnected() {
+function handleTestAllConnected(): void {
     powerSurgeTick.value += 1;
     store.showToast(t('builder.allConnectedToast'), 'success');
 }
 
-async function publishLevel() {
+async function publishLevel(): Promise<void> {
     if (!testProgress.value.allConnected) {
         publishError.value = t('builder.errNotConnected');
         return;
@@ -236,10 +272,17 @@ async function publishLevel() {
             solution_paths: testPaths.value,
         });
 
-        if (res.ok && res.data.published) {
-            publishedResult.value = res.data;
+        if (res.ok && res.data.published && res.data.level && res.data.share_url) {
+            publishedResult.value = {
+                ...res.data,
+                level: res.data.level,
+                share_url: res.data.share_url,
+            };
             step.value = 'published';
-            store.showToast(t('builder.publishedToast', { code: res.data.level.share_code }), 'success');
+            store.showToast(
+                t('builder.publishedToast', { code: res.data.level.share_code }),
+                'success'
+            );
         } else {
             publishError.value = res.data?.message || t('builder.errRejected');
         }
@@ -248,7 +291,7 @@ async function publishLevel() {
     }
 }
 
-async function copyShareLink() {
+async function copyShareLink(): Promise<void> {
     const url = publishedResult.value?.share_url;
     if (!url) return;
     try {
@@ -262,10 +305,10 @@ async function copyShareLink() {
     }
 }
 
-function playPublishedLevel() {
+function playPublishedLevel(): void {
     const code = publishedResult.value?.level?.share_code;
     if (code) {
-        store.selectLevel(code, 'community');
+        void store.selectLevel(code, 'community');
     }
 }
 </script>
@@ -473,12 +516,12 @@ function playPublishedLevel() {
                                       : 'border-paper-border bg-paper-card hover:border-signal dark:border-carbon-border dark:bg-carbon-card dark:hover:border-orange-500/70'
                             "
                         >
-                            <template v-if="getCellBadge(r - 1, c - 1)?.type === 'node'">
+                            <template v-if="getCellNodeMeta(r - 1, c - 1)">
                                 <span
                                     class="flex h-3/4 w-3/4 items-center justify-center rounded-full font-mono text-xs font-bold text-white shadow-md"
-                                    :style="{ backgroundColor: getCellBadge(r - 1, c - 1).meta.hex }"
+                                    :style="{ backgroundColor: getCellNodeMeta(r - 1, c - 1)?.hex }"
                                 >
-                                    {{ getCellBadge(r - 1, c - 1).meta.symbol }}
+                                    {{ getCellNodeMeta(r - 1, c - 1)?.symbol }}
                                 </span>
                             </template>
                             <template v-else-if="getCellBadge(r - 1, c - 1)?.type === 'wall'">

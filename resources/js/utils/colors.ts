@@ -1,4 +1,6 @@
-export const FLOW_COLORS = {
+import type { ColorMeta, FlowColor } from '@/types/packetflow';
+
+export const FLOW_COLORS: Record<FlowColor, ColorMeta> = {
     cyan: {
         name: 'Teal',
         symbol: 'A',
@@ -81,8 +83,21 @@ export const FLOW_COLORS = {
     },
 };
 
-export const COLOR_ORDER = ['cyan', 'amber', 'rose', 'emerald', 'violet', 'orange', 'sky', 'pink'];
+export const COLOR_ORDER: readonly FlowColor[] = [
+    'cyan',
+    'amber',
+    'rose',
+    'emerald',
+    'violet',
+    'orange',
+    'sky',
+    'pink',
+];
 
-export function getColorMeta(colorKey) {
-    return FLOW_COLORS[colorKey] || FLOW_COLORS.cyan;
+function isFlowColor(key: string): key is FlowColor {
+    return key in FLOW_COLORS;
+}
+
+export function getColorMeta(colorKey: string): ColorMeta {
+    return isFlowColor(colorKey) ? FLOW_COLORS[colorKey] : FLOW_COLORS.cyan;
 }

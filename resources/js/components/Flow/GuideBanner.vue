@@ -1,10 +1,10 @@
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue';
 import { ChevronDown, ShieldCheck } from 'lucide-vue-next';
 import { useI18n } from '@/i18n';
 
 const { t } = useI18n();
-const isOpen = ref(true);
+const isOpen = ref<boolean>(true);
 </script>
 
 <template>

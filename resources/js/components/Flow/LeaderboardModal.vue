@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { Trophy, Play, Star, ShieldCheck, X, Clock } from 'lucide-vue-next';
 import { useGameStore } from '@/stores/gameStore';
 import { formatDuration } from '@/utils/flowRules';
@@ -7,7 +7,7 @@ import { useI18n } from '@/i18n';
 const store = useGameStore();
 const { t, formatNumber } = useI18n();
 
-function rankBadgeClass(rank) {
+function rankBadgeClass(rank: number): string {
     if (rank === 1) return 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/40';
     if (rank === 2) return 'bg-stone-300/60 text-stone-800 dark:bg-stone-700/50 dark:text-stone-200 border-stone-400/50';
     if (rank === 3) return 'bg-orange-500/20 text-orange-800 dark:text-orange-300 border-orange-500/40';

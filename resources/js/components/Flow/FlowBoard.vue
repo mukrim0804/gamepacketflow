@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { getColorMeta } from '@/utils/colors';
 import { audioEngine } from '@/utils/audioEngine';
@@ -7,42 +7,89 @@ import {
     buildBoardLookup,
     cellKey,
     clonePaths,
-    getBridgeAxisAt,
-    isAdjacent,
     isPathConnected,
     sameCell,
     tryExtendPath,
 } from '@/utils/flowRules';
+import type {
+    BlockedReason,
+    BoardConfig,
+    ColorMeta,
+    GridPoint,
+    PathMap,
+    ThemeMode,
+} from '@/types/packetflow';
 
-const props = defineProps({
-    gridSize: { type: Number, required: true },
-    boardConfig: { type: Object, required: true },
-    paths: { type: Object, required: true },
-    theme: { type: String, default: 'dark' },
-    readonly: { type: Boolean, default: false },
-    powerSurgeTick: { type: Number, default: 0 },
-});
+interface Particle {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    life: number;
+    decay: number;
+    radius: number;
+    color: string;
+}
 
-const emit = defineEmits(['update:paths', 'before-drag', 'move-completed', 'all-connected', 'blocked']);
+interface BlockedFlash {
+    cell: GridPoint;
+    at: number;
+}
+
+interface SurgeWave {
+    startAt: number;
+}
+
+interface BridgeOverlaySegment {
+    a: GridPoint;
+    b: GridPoint;
+    meta: ColorMeta;
+    connected: boolean;
+}
+
+const props = withDefaults(
+    defineProps<{
+        gridSize: number;
+        boardConfig: BoardConfig;
+        paths: PathMap;
+        theme?: ThemeMode;
+        readonly?: boolean;
+        powerSurgeTick?: number;
+    }>(),
+    {
+        theme: 'dark',
+        readonly: false,
+        powerSurgeTick: 0,
+    }
+);
+
+const emit = defineEmits<{
+    (e: 'update:paths', value: PathMap): void;
+    (e: 'before-drag'): void;
+    (e: 'move-completed'): void;
+    (e: 'all-connected'): void;
+    (e: 'blocked', reason: BlockedReason): void;
+}>();
+
 const { t } = useI18n();
 
-const containerRef = ref(null);
-const canvasRef = ref(null);
+const containerRef = ref<HTMLDivElement | null>(null);
+const canvasRef = ref<HTMLCanvasElement | null>(null);
 
-const activeColor = ref(null);
-const hoveredCell = ref(null);
+const activeColor = ref<string | null>(null);
+const hoveredCell = ref<GridPoint | null>(null);
 
-let rafId = null;
+let rafId: number | null = null;
 let boardPx = 480;
 let dpr = 1;
 let didModifyInDrag = false;
-let lastBlockedFlash = null; // { cell: [r,c], at: number }
-let surgeWave = null; // { startAt: number }
-let particles = [];
+let lastBlockedFlash: BlockedFlash | null = null;
+let surgeWave: SurgeWave | null = null;
+let particles: Particle[] = [];
 let packetTime = 0;
 let lastFrameTs = 0;
 
-function spawnBurst(r, c, colorHex, count = 14, speedScale = 1) {
+function spawnBurst(r: number, c: number, colorHex: string, count = 14, speedScale = 1): void {
     const cellSize = boardPx / props.gridSize;
     const cx = (c + 0.5) * cellSize;
     const cy = (r + 0.5) * cellSize;
@@ -62,7 +109,7 @@ function spawnBurst(r, c, colorHex, count = 14, speedScale = 1) {
     }
 }
 
-function triggerPowerSurge() {
+function triggerPowerSurge(): void {
     surgeWave = { startAt: performance.now() };
     const pairs = props.boardConfig?.pairs || [];
     for (const p of pairs) {
@@ -81,7 +128,7 @@ watch(
     }
 );
 
-function resizeCanvas() {
+function resizeCanvas(): void {
     if (!containerRef.value || !canvasRef.value) return;
     const rect = containerRef.value.getBoundingClientRect();
     const size = Math.max(260, Math.min(Math.floor(rect.width), 560));
@@ -101,7 +148,7 @@ function resizeCanvas() {
     canvas.style.height = `${size}px`;
 }
 
-function getCellFromPointer(e) {
+function getCellFromPointer(e: PointerEvent): GridPoint | null {
     if (!canvasRef.value) return null;
     const rect = canvasRef.value.getBoundingClientRect();
     const style = window.getComputedStyle(canvasRef.value);
@@ -119,7 +166,7 @@ function getCellFromPointer(e) {
     return [row, col];
 }
 
-function handlePointerDown(e) {
+function handlePointerDown(e: PointerEvent): void {
     if (props.readonly) return;
     const cell = getCellFromPointer(e);
     if (!cell) return;
@@ -161,7 +208,7 @@ function handlePointerDown(e) {
     }
 }
 
-function stepTowardCell(targetCell) {
+function stepTowardCell(targetCell: GridPoint): void {
     if (!activeColor.value) return;
     const currentPath = props.paths[activeColor.value] || [];
     if (currentPath.length === 0) return;
@@ -174,7 +221,7 @@ function stepTowardCell(targetCell) {
     const dc = targetCell[1] - head[1];
     const dist = Math.abs(dr) + Math.abs(dc);
 
-    let stepsToTry = [targetCell];
+    let stepsToTry: GridPoint[] = [targetCell];
     if (dist === 2) {
         if (dr === 0) {
             stepsToTry = [[head[0], head[1] + Math.sign(dc)], targetCell];
@@ -188,10 +235,10 @@ function stepTowardCell(targetCell) {
         return;
     }
 
-    let workingPaths = props.paths;
+    let workingPaths: PathMap = props.paths;
     let anyChanged = false;
     let connectedNow = false;
-    let blockedReason = null;
+    let blockedReason: BlockedReason | null = null;
 
     for (const stepCell of stepsToTry) {
         const res = tryExtendPath({
@@ -218,7 +265,7 @@ function stepTowardCell(targetCell) {
             } else {
                 audioEngine.playStep(len);
             }
-        } else if (res.action === 'blocked' && res.reason !== 'already_connected') {
+        } else if (res.action === 'blocked' && res.reason && res.reason !== 'already_connected') {
             blockedReason = res.reason;
             break;
         }
@@ -249,7 +296,7 @@ function stepTowardCell(targetCell) {
     }
 }
 
-function handlePointerMove(e) {
+function handlePointerMove(e: PointerEvent): void {
     const cell = getCellFromPointer(e);
     hoveredCell.value = cell;
     if (props.readonly || !activeColor.value || !cell) return;
@@ -257,7 +304,7 @@ function handlePointerMove(e) {
     stepTowardCell(cell);
 }
 
-function handlePointerUp() {
+function handlePointerUp(): void {
     if (activeColor.value) {
         // Clean up 1-cell dangling starts
         const current = props.paths[activeColor.value];
@@ -276,7 +323,7 @@ function handlePointerUp() {
 // ============================================================
 // 60FPS HTML5 CANVAS RENDERER
 // ============================================================
-function renderFrame(ts) {
+function renderFrame(ts: number): void {
     rafId = requestAnimationFrame(renderFrame);
     const canvas = canvasRef.value;
     if (!canvas || !props.boardConfig) return;
@@ -301,7 +348,7 @@ function renderFrame(ts) {
     const n = props.gridSize;
     const cellSize = boardPx / n;
     const isDark = props.theme === 'dark';
-    const { walls, bridges, pairsByColor } = buildBoardLookup(props.boardConfig);
+    const { bridges, pairsByColor } = buildBoardLookup(props.boardConfig);
 
     // 1. Background surface (Warm Tactile Studio Paper vs Matte Carbon PCB)
     ctx.fillStyle = isDark ? '#181512' : '#efeae0';
@@ -377,7 +424,7 @@ function renderFrame(ts) {
     // 6. Draw Paths with Bridge Over/Under Layering!
     // Pass A: vertical segments crossing bridges + all non-bridge segments
     // Pass B: horizontal bridge overpass segments (drawn ABOVE vertical crossing!)
-    const bridgeHorizontalOverlay = [];
+    const bridgeHorizontalOverlay: BridgeOverlaySegment[] = [];
 
     for (const [color, coords] of Object.entries(props.paths || {})) {
         if (!Array.isArray(coords) || coords.length < 2) continue;
@@ -467,7 +514,7 @@ function renderFrame(ts) {
 
     // 11. Particles
     if (particles.length > 0) {
-        const nextParticles = [];
+        const nextParticles: Particle[] = [];
         for (const p of particles) {
             p.x += p.vx * dt;
             p.y += p.vy * dt;
@@ -495,7 +542,13 @@ function renderFrame(ts) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-function drawWallTile(ctx, r, c, cellSize, isDark) {
+function drawWallTile(
+    ctx: CanvasRenderingContext2D,
+    r: number,
+    c: number,
+    cellSize: number,
+    isDark: boolean
+): void {
     const pad = Math.max(3, cellSize * 0.08);
     const x = c * cellSize + pad;
     const y = r * cellSize + pad;
@@ -536,7 +589,13 @@ function drawWallTile(ctx, r, c, cellSize, isDark) {
     ctx.restore();
 }
 
-function drawBridgeUnderlay(ctx, r, c, cellSize, isDark) {
+function drawBridgeUnderlay(
+    ctx: CanvasRenderingContext2D,
+    r: number,
+    c: number,
+    cellSize: number,
+    isDark: boolean
+): void {
     const pad = Math.max(3, cellSize * 0.07);
     const x = c * cellSize + pad;
     const y = r * cellSize + pad;
@@ -554,7 +613,13 @@ function drawBridgeUnderlay(ctx, r, c, cellSize, isDark) {
     ctx.restore();
 }
 
-function drawBridgeRails(ctx, r, c, cellSize, isDark) {
+function drawBridgeRails(
+    ctx: CanvasRenderingContext2D,
+    r: number,
+    c: number,
+    cellSize: number,
+    isDark: boolean
+): void {
     const x = c * cellSize;
     const y = r * cellSize;
     const bandHalf = cellSize * 0.24;
@@ -577,7 +642,15 @@ function drawBridgeRails(ctx, r, c, cellSize, isDark) {
     ctx.restore();
 }
 
-function drawCableSegment(ctx, a, b, cellSize, meta, isDark, connected) {
+function drawCableSegment(
+    ctx: CanvasRenderingContext2D,
+    a: GridPoint,
+    b: GridPoint,
+    cellSize: number,
+    meta: ColorMeta,
+    isDark: boolean,
+    connected: boolean
+): void {
     const x1 = (a[1] + 0.5) * cellSize;
     const y1 = (a[0] + 0.5) * cellSize;
     const x2 = (b[1] + 0.5) * cellSize;
@@ -613,7 +686,14 @@ function drawCableSegment(ctx, a, b, cellSize, meta, isDark, connected) {
     ctx.restore();
 }
 
-function drawFlowingPackets(ctx, coords, cellSize, meta, isDark, timeSec) {
+function drawFlowingPackets(
+    ctx: CanvasRenderingContext2D,
+    coords: GridPoint[],
+    cellSize: number,
+    meta: ColorMeta,
+    isDark: boolean,
+    timeSec: number
+): void {
     const totalSegments = coords.length - 1;
     if (totalSegments <= 0) return;
 
@@ -641,7 +721,17 @@ function drawFlowingPackets(ctx, coords, cellSize, meta, isDark, timeSec) {
     ctx.restore();
 }
 
-function drawEndpointNode(ctx, r, c, cellSize, meta, isDark, connected, isActive, timeSec) {
+function drawEndpointNode(
+    ctx: CanvasRenderingContext2D,
+    r: number,
+    c: number,
+    cellSize: number,
+    meta: ColorMeta,
+    isDark: boolean,
+    connected: boolean,
+    isActive: boolean,
+    timeSec: number
+): void {
     const cx = (c + 0.5) * cellSize;
     const cy = (r + 0.5) * cellSize;
     const baseRadius = cellSize * (isActive ? 0.34 : 0.31);
@@ -684,7 +774,14 @@ function drawEndpointNode(ctx, r, c, cellSize, meta, isDark, connected, isActive
     ctx.restore();
 }
 
-function roundRect(ctx, x, y, w, h, r) {
+function roundRect(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number
+): void {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -694,7 +791,7 @@ function roundRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-let resizeObserver = null;
+let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
     resizeCanvas();

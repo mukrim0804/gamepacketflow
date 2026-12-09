@@ -1,25 +1,40 @@
-import { ref } from 'vue';
-import idMessages from './id';
+import { ref, type Ref } from 'vue';
+import type { Locale } from '@/types/packetflow';
+import idMessages, { type DeepStringSchema, type MessageSchema, type MessageTree } from './id';
 import enMessages from './en';
 
-const SUPPORTED_LOCALES = ['id', 'en'];
+// Compile-time bidirectional key parity guarantee between id.ts and en.ts
+type AssertExactParity<A, B> = A extends DeepStringSchema<B>
+    ? B extends DeepStringSchema<A>
+        ? true
+        : never
+    : never;
+
+const _assertLocaleParity: AssertExactParity<typeof idMessages, typeof enMessages> = true;
+void _assertLocaleParity;
+
+const SUPPORTED_LOCALES: readonly Locale[] = ['id', 'en'];
 const SHARED_COOKIE_NAME = 'mukrim_lang';
 const SHARED_ROOT_DOMAIN = 'mukrim.my.id';
 const STORAGE_KEY = 'packetflow_locale';
 const COOKIE_MAX_AGE = 31536000; // 1 year
 
-const MESSAGES = {
+const MESSAGES: Record<Locale, MessageSchema> = {
     id: idMessages,
     en: enMessages,
 };
 
-function normalizeLocale(value) {
-    if (typeof value !== 'string') return null;
-    const lower = value.trim().toLowerCase();
-    return SUPPORTED_LOCALES.includes(lower) ? lower : null;
+function isLocale(value: string): value is Locale {
+    return (SUPPORTED_LOCALES as readonly string[]).includes(value);
 }
 
-function readCookie(name) {
+function normalizeLocale(value: unknown): Locale | null {
+    if (typeof value !== 'string') return null;
+    const lower = value.trim().toLowerCase();
+    return isLocale(lower) ? lower : null;
+}
+
+function readCookie(name: string): string | null {
     if (typeof document === 'undefined') return null;
     const prefix = `${name}=`;
     const parts = document.cookie ? document.cookie.split(';') : [];
@@ -36,7 +51,7 @@ function readCookie(name) {
     return null;
 }
 
-function writeSharedCookie(nextLocale) {
+function writeSharedCookie(nextLocale: Locale): void {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const host = window.location.hostname.toLowerCase();
     const isSharedDomain = host === SHARED_ROOT_DOMAIN || host.endsWith(`.${SHARED_ROOT_DOMAIN}`);
@@ -45,7 +60,7 @@ function writeSharedCookie(nextLocale) {
     document.cookie = `${SHARED_COOKIE_NAME}=${nextLocale}; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${domainAttr}${secureAttr}`;
 }
 
-function readLocalStorageLocale() {
+function readLocalStorageLocale(): Locale | null {
     try {
         return normalizeLocale(localStorage.getItem(STORAGE_KEY));
     } catch {
@@ -53,7 +68,7 @@ function readLocalStorageLocale() {
     }
 }
 
-function saveLocalStorageLocale(nextLocale) {
+function saveLocalStorageLocale(nextLocale: Locale): void {
     try {
         localStorage.setItem(STORAGE_KEY, nextLocale);
     } catch {
@@ -61,7 +76,7 @@ function saveLocalStorageLocale(nextLocale) {
     }
 }
 
-function stripLangQueryParam() {
+function stripLangQueryParam(): void {
     if (typeof window === 'undefined' || !window.history?.replaceState) return;
     try {
         const url = new URL(window.location.href);
@@ -75,7 +90,7 @@ function stripLangQueryParam() {
     }
 }
 
-function resolveInitialLocale() {
+function resolveInitialLocale(): Locale {
     if (typeof window !== 'undefined') {
         const queryLang = normalizeLocale(new URLSearchParams(window.location.search).get('lang'));
         if (queryLang) {
@@ -111,13 +126,21 @@ function resolveInitialLocale() {
     return 'id';
 }
 
-export const locale = ref(resolveInitialLocale());
+export const locale: Ref<Locale> = ref<Locale>(resolveInitialLocale());
 
-function resolveMessage(dict, key) {
-    return key.split('.').reduce((acc, part) => (acc && typeof acc === 'object' ? acc[part] : undefined), dict);
+function resolveMessage(dict: MessageTree, key: string): string | undefined {
+    let current: string | MessageTree | undefined = dict;
+    for (const part of key.split('.')) {
+        if (current && typeof current === 'object' && part in current) {
+            current = current[part];
+        } else {
+            return undefined;
+        }
+    }
+    return typeof current === 'string' ? current : undefined;
 }
 
-export function t(key, params = {}) {
+export function t(key: string, params: Record<string, string | number | null | undefined> = {}): string {
     const activeDict = MESSAGES[locale.value] || MESSAGES.id;
     let value = resolveMessage(activeDict, key);
     if (value === undefined) {
@@ -126,18 +149,18 @@ export function t(key, params = {}) {
     if (typeof value !== 'string') {
         return key;
     }
-    return value.replace(/\{(\w+)\}/g, (_, token) =>
+    return value.replace(/\{(\w+)\}/g, (_, token: string) =>
         params[token] !== undefined && params[token] !== null ? String(params[token]) : `{${token}}`
     );
 }
 
-export function formatNumber(value) {
+export function formatNumber(value: number | string | null | undefined): string {
     const num = Number(value);
     if (Number.isNaN(num)) return String(value ?? '');
     return num.toLocaleString(locale.value === 'en' ? 'en-US' : 'id-ID');
 }
 
-function applyDocumentLocale(nextLocale) {
+function applyDocumentLocale(nextLocale: Locale): void {
     if (typeof document === 'undefined') return;
     document.documentElement.lang = nextLocale;
     document.documentElement.dataset.locale = nextLocale;
@@ -151,7 +174,11 @@ function applyDocumentLocale(nextLocale) {
 // Ensure initial document attributes & title match resolved locale immediately
 applyDocumentLocale(locale.value);
 
-export function setLocale(nextLocale, { syncServer = true } = {}) {
+export interface SetLocaleOptions {
+    syncServer?: boolean;
+}
+
+export function setLocale(nextLocale: string, { syncServer = true }: SetLocaleOptions = {}): void {
     const normalized = normalizeLocale(nextLocale) || 'id';
     locale.value = normalized;
     saveLocalStorageLocale(normalized);
@@ -170,7 +197,7 @@ export function setLocale(nextLocale, { syncServer = true } = {}) {
     }
 }
 
-export function toggleLocale() {
+export function toggleLocale(): void {
     setLocale(locale.value === 'id' ? 'en' : 'id', { syncServer: true });
 }
 

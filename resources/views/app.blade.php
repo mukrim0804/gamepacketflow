@@ -28,7 +28,7 @@
         window.__PACKETFLOW_LOCALE__ = @json($activeLocale);
         window.__PACKETFLOW_CONFIG__ = @json($packetFlowConfig);
     </script>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @vite(['resources/css/app.css', 'resources/js/app.ts'])
 </head>
 <body class="antialiased selection:bg-orange-500/25 selection:text-orange-900 dark:selection:text-orange-200">
     <div id="app" data-locale="{{ $activeLocale }}"></div>
