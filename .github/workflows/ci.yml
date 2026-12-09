@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  backend-postgres:
+    name: Backend (PHP 8.3 + PostgreSQL 16)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: packetflow_test
+          POSTGRES_USER: packetflow
+          POSTGRES_PASSWORD: packetflow_secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U packetflow -d packetflow_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: packetflow_test
+      DB_USERNAME: packetflow
+      DB_PASSWORD: packetflow_secret
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, mbstring, bcmath, xml, curl, dom, intl
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Configure environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+
+      - name: Run migrations and seeders on PostgreSQL 16
+        run: |
+          php artisan migrate --force
+          php artisan db:seed --force
+
+      - name: Run EXPLAIN (ANALYZE, BUFFERS) on PostgreSQL 16
+        run: php artisan packetflow:db:explain --share-code=PF-C001
+
+      - name: Run PHPUnit test suite on PostgreSQL 16
+        run: |
+          php -r '
+            require "vendor/autoload.php";
+            $app = require "bootstrap/app.php";
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $driver = Illuminate\Support\Facades\DB::connection()->getDriverName();
+            echo "Active DB driver: {$driver}\n";
+            if ($driver !== "pgsql") { exit(1); }
+          '
+          vendor/bin/phpunit --testdox
+
+  frontend-typecheck-build:
+    name: Frontend (Node 22 + Strict TypeScript + Vite)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Strict TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Build production bundle
+        run: |
+          npm run build
+          test -f public/build/manifest.json
+
+  docker-build:
+    name: Docker Multi-Stage Build & Smoke Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build non-root app image
+        run: docker build --target app -t packetflow:ci .
+
+      - name: Smoke test non-root UID, PHP extensions, Vite manifest, and PHP-FPM config
+        run: |
+          set -euo pipefail
+          ACTUAL_UID="$(docker run --rm packetflow:ci id -u)"
+          echo "Container UID: ${ACTUAL_UID}"
+          test "${ACTUAL_UID}" = "1000"
+
+          LOADED_EXTS="$(docker run --rm packetflow:ci php -m)"
+          echo "${LOADED_EXTS}"
+          for ext in pdo_pgsql pdo_mysql mbstring bcmath "Zend OPcache" intl; do
+            echo "${LOADED_EXTS}" | grep -qx "${ext}"
+          done
+
+          docker run --rm packetflow:ci test -f public/build/manifest.json
+          docker run --rm packetflow:ci php-fpm -t
