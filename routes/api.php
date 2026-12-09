@@ -1,8 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\EndlessController;
+use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\LevelController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/health', HealthController::class);
 
 Route::prefix('levels')->group(function (): void {
     Route::get('/', [LevelController::class, 'index']);

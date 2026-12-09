@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class LevelController extends Controller
 {
@@ -149,6 +150,14 @@ class LevelController extends Controller
         // 1. Verify HMAC run token
         $tokenCheck = $this->tokenService->verify($validated['run_token'], $level->share_code);
         if (! $tokenCheck['valid']) {
+            $this->logAntiCheatRejection('anticheat.token_rejected', $request, [
+                'mode' => 'level',
+                'share_code' => $level->share_code,
+                'status' => 'TOKEN_REJECTED',
+                'reason' => $tokenCheck['reason'],
+                'client_duration_ms' => (int) $validated['duration_ms'],
+            ]);
+
             return response()->json([
                 'verified' => false,
                 'status' => 'TOKEN_REJECTED',
@@ -165,6 +174,21 @@ class LevelController extends Controller
         );
 
         if (! $verification['valid']) {
+            $failedChecks = array_keys(array_filter(
+                $verification['checks'],
+                static fn (bool $passed): bool => ! $passed
+            ));
+
+            $this->logAntiCheatRejection('anticheat.solution_rejected', $request, [
+                'mode' => 'level',
+                'share_code' => $level->share_code,
+                'status' => 'SOLUTION_REJECTED',
+                'failed_checks' => $failedChecks,
+                'errors_count' => count($verification['errors']),
+                'first_error' => $verification['errors'][0] ?? null,
+                'client_duration_ms' => (int) $validated['duration_ms'],
+            ]);
+
             return response()->json([
                 'verified' => false,
                 'status' => 'SOLUTION_REJECTED',
@@ -371,6 +395,20 @@ class LevelController extends Controller
         );
 
         if (! $verification['valid']) {
+            $failedChecks = array_keys(array_filter(
+                $verification['checks'],
+                static fn (bool $passed): bool => ! $passed
+            ));
+
+            $this->logAntiCheatRejection('anticheat.builder_unsolvable', $request, [
+                'mode' => 'builder',
+                'grid_size' => $gridSize,
+                'status' => 'UNSOLVABLE_LEVEL',
+                'failed_checks' => $failedChecks,
+                'errors_count' => count($verification['errors']),
+                'first_error' => $verification['errors'][0] ?? null,
+            ]);
+
             return response()->json([
                 'published' => false,
                 'status' => 'UNSOLVABLE_LEVEL',
@@ -564,5 +602,17 @@ class LevelController extends Controller
         }
 
         return 'easy';
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private function logAntiCheatRejection(string $event, Request $request, array $context): void
+    {
+        Log::channel('packetflow_json')->warning($event, array_merge($context, [
+            'event' => $event,
+            'path' => $request->path(),
+            'ip_hash' => hash('sha256', (string) $request->ip().'|'.(string) config('app.key')),
+        ]));
     }
 }
