@@ -1,5 +1,6 @@
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref, computed } from 'vue';
+import type { BlockedReason, Difficulty, GameMode, LevelSummary } from '@/types/packetflow';
 import {
     ArrowUpRight,
     Calendar,
@@ -46,34 +47,36 @@ const { locale, t, toggleLocale, formatNumber } = useI18n();
 const cfg = window.__PACKETFLOW_CONFIG__ || {};
 const portfolioUrl = cfg.portfolioUrl || 'https://mukrim.my.id';
 
-const editingName = ref(false);
-const draftName = ref(store.playerName);
-const copiedShare = ref(false);
+const editingName = ref<boolean>(false);
+const draftName = ref<string>(store.playerName);
+const copiedShare = ref<boolean>(false);
 
-const visibleLevelList = computed(() => {
+const visibleLevelList = computed<LevelSummary[]>(() => {
     if (store.mode === 'community') return store.communityLevels;
     return store.campaignLevels;
 });
 
-const isLastCampaignLevel = computed(() => {
+const isLastCampaignLevel = computed<boolean>(() => {
     if (store.mode !== 'campaign' || !store.currentLevel || store.isEndless) return false;
-    const idx = store.campaignLevels.findIndex((l) => l.share_code === store.currentLevel.share_code);
+    const currentCode = store.currentLevel.share_code;
+    const idx = store.campaignLevels.findIndex((l) => l.share_code === currentCode);
     return idx !== -1 && idx === store.campaignLevels.length - 1;
 });
 
-const hasNextCampaign = computed(() => {
+const hasNextCampaign = computed<boolean>(() => {
     if (store.isEndless) return true;
     if (store.mode !== 'campaign' || !store.currentLevel) return false;
-    const idx = store.campaignLevels.findIndex((l) => l.share_code === store.currentLevel.share_code);
+    const currentCode = store.currentLevel.share_code;
+    const idx = store.campaignLevels.findIndex((l) => l.share_code === currentCode);
     return idx !== -1 && idx < store.campaignLevels.length;
 });
 
-function saveName() {
+function saveName(): void {
     store.setPlayerName(draftName.value);
     editingName.value = false;
 }
 
-async function copyCurrentShareLink() {
+async function copyCurrentShareLink(): Promise<void> {
     if (!store.currentLevel) return;
     const url = `${window.location.origin}/play/${store.currentLevel.share_code}`;
     try {
@@ -88,39 +91,39 @@ async function copyCurrentShareLink() {
     }
 }
 
-function difficultyBadge(diff) {
+function difficultyBadge(diff: Difficulty): string {
     if (diff === 'easy') return 'bg-teal-600/12 text-teal-800 dark:text-teal-300 border-teal-600/30';
     if (diff === 'medium') return 'bg-amber-600/15 text-amber-800 dark:text-amber-300 border-amber-600/35';
     return 'bg-rose-600/12 text-rose-800 dark:text-rose-300 border-rose-600/30';
 }
 
-function difficultyLabel(diff) {
+function difficultyLabel(diff: Difficulty): string {
     const key = `difficulty.${diff}`;
     const label = t(key);
     return label === key ? diff : label;
 }
 
-function switchTab(nextMode) {
+function switchTab(nextMode: GameMode): void {
     store.stopReplay();
     if (nextMode === 'daily') {
-        store.loadDaily();
+        void store.loadDaily();
         return;
     }
     store.mode = nextMode;
     if (nextMode === 'campaign' && store.campaignLevels.length > 0) {
         if (store.currentLevel?.category !== 'campaign') {
-            store.selectLevel(store.campaignLevels[0].share_code, 'campaign');
+            void store.selectLevel(store.campaignLevels[0].share_code, 'campaign');
         }
     } else if (nextMode === 'community') {
-        store.loadCommunityLevels().then(() => {
+        void store.loadCommunityLevels().then(() => {
             if (store.communityLevels.length > 0 && store.currentLevel?.category !== 'community') {
-                store.selectLevel(store.communityLevels[0].share_code, 'community');
+                void store.selectLevel(store.communityLevels[0].share_code, 'community');
             }
         });
     }
 }
 
-function handleBlocked(reason) {
+function handleBlocked(reason: BlockedReason): void {
     if (reason === 'bridge_turn_forbidden') {
         store.showToast(t('toasts.bridgeTurnForbidden'), 'info');
     }

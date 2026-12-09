@@ -3,6 +3,32 @@ import { ref, computed } from 'vue';
 import { audioEngine } from '@/utils/audioEngine';
 import { clonePaths, computeBoardProgress } from '@/utils/flowRules';
 import { locale, t } from '@/i18n';
+import type {
+    AdminResetResponse,
+    ApiFetchResult,
+    BoardProgress,
+    CheatSimulationType,
+    DailyMeta,
+    GameMode,
+    GridPoint,
+    InspectorLogEntry,
+    LastVerificationState,
+    LeaderboardEntry,
+    Level,
+    LevelStats,
+    LevelSummary,
+    PathMap,
+    PublishLevelPayload,
+    PublishLevelResponse,
+    ReplayFrame,
+    ReplayRun,
+    ReplayState,
+    ResetScope,
+    RunResult,
+    ThemeMode,
+    ToastType,
+    VerifiedRunResult,
+} from '@/types/packetflow';
 
 const STORAGE_KEYS = {
     theme: 'packetflow_theme_v2',
@@ -10,9 +36,64 @@ const STORAGE_KEYS = {
     playerName: 'packetflow_player_name',
     completed: 'packetflow_completed_codes',
     bestEndless: 'packetflow_best_endless',
-};
+} as const;
 
-function loadStorage(key, fallback) {
+interface LevelsListResponse {
+    category?: string;
+    count?: number;
+    levels?: LevelSummary[];
+    message?: string;
+}
+
+interface DailyResponse {
+    date: string;
+    level: Level;
+    leaderboard?: LeaderboardEntry[];
+    message?: string;
+}
+
+interface LevelDetailResponse {
+    level: Level;
+    leaderboard?: LeaderboardEntry[];
+    message?: string;
+}
+
+interface StartRunResponse {
+    share_code: string;
+    run_token: string;
+    issued_at_ms: number;
+    expires_in_seconds: number;
+    attempts_count: number;
+    clear_rate: number;
+    message?: string;
+}
+
+interface EndlessNextResponse {
+    level?: Level;
+    endless_token?: string;
+    hint_token?: string;
+    issued_at_ms?: number;
+    generation_ms?: number;
+    message?: string;
+}
+
+interface HintResponse {
+    share_code?: string;
+    hint?: {
+        color: string;
+        path: GridPoint[];
+    };
+    note?: string;
+    message?: string;
+}
+
+interface ReplayResponse {
+    run?: ReplayRun;
+    level?: Level | null;
+    message?: string;
+}
+
+function loadStorage(key: string, fallback: string): string {
     try {
         const val = localStorage.getItem(key);
         return val !== null ? val : fallback;
@@ -21,7 +102,7 @@ function loadStorage(key, fallback) {
     }
 }
 
-function saveStorage(key, value) {
+function saveStorage(key: string, value: string): void {
     try {
         localStorage.setItem(key, value);
     } catch {
@@ -29,51 +110,59 @@ function saveStorage(key, value) {
     }
 }
 
+function loadTheme(): ThemeMode {
+    return loadStorage(STORAGE_KEYS.theme, 'light') === 'dark' ? 'dark' : 'light';
+}
+
+function loadCompletedCodes(): string[] {
+    try {
+        const parsed: unknown = JSON.parse(loadStorage(STORAGE_KEYS.completed, '[]'));
+        if (Array.isArray(parsed)) {
+            return parsed.filter((item): item is string => typeof item === 'string');
+        }
+        return [];
+    } catch {
+        return [];
+    }
+}
+
 export const useGameStore = defineStore('packetflow', () => {
     // UI & preferences
-    const mode = ref('campaign'); // campaign | daily | community | builder
-    const theme = ref(loadStorage(STORAGE_KEYS.theme, 'light'));
-    const soundEnabled = ref(loadStorage(STORAGE_KEYS.sound, 'true') !== 'false');
-    const playerName = ref(loadStorage(STORAGE_KEYS.playerName, 'Guest Router'));
-    const showGuideBanner = ref(true);
-    const inspectorOpen = ref(false);
-    const leaderboardModalOpen = ref(false);
-    const resetModalOpen = ref(false);
-    const toastMessage = ref('');
-    const toastType = ref('info'); // info | success | error
+    const mode = ref<GameMode>('campaign');
+    const theme = ref<ThemeMode>(loadTheme());
+    const soundEnabled = ref<boolean>(loadStorage(STORAGE_KEYS.sound, 'true') !== 'false');
+    const playerName = ref<string>(loadStorage(STORAGE_KEYS.playerName, 'Guest Router'));
+    const showGuideBanner = ref<boolean>(true);
+    const inspectorOpen = ref<boolean>(false);
+    const leaderboardModalOpen = ref<boolean>(false);
+    const resetModalOpen = ref<boolean>(false);
+    const toastMessage = ref<string>('');
+    const toastType = ref<ToastType>('info');
 
     // Catalogs
-    const campaignLevels = ref([]);
-    const communityLevels = ref([]);
-    const dailyMeta = ref({ date: null, level: null });
-    const completedCodes = ref(
-        (() => {
-            try {
-                return JSON.parse(loadStorage(STORAGE_KEYS.completed, '[]'));
-            } catch {
-                return [];
-            }
-        })()
-    );
+    const campaignLevels = ref<LevelSummary[]>([]);
+    const communityLevels = ref<LevelSummary[]>([]);
+    const dailyMeta = ref<DailyMeta>({ date: null, level: null });
+    const completedCodes = ref<string[]>(loadCompletedCodes());
 
     // Active gameplay state
-    const loadingLevel = ref(false);
-    const currentLevel = ref(null);
-    const leaderboard = ref([]);
-    const runToken = ref(null);
-    const runStartedAt = ref(null);
-    const elapsedMs = ref(0);
-    const movesCount = ref(0);
-    const usedHint = ref(false);
-    const hintedColors = ref([]);
-    const paths = ref({});
-    const undoStack = ref([]);
-    const isSubmitting = ref(false);
-    const victoryResult = ref(null);
-    const powerSurgeTick = ref(0);
+    const loadingLevel = ref<boolean>(false);
+    const currentLevel = ref<Level | null>(null);
+    const leaderboard = ref<LeaderboardEntry[]>([]);
+    const runToken = ref<string | null>(null);
+    const runStartedAt = ref<number | null>(null);
+    const elapsedMs = ref<number>(0);
+    const movesCount = ref<number>(0);
+    const usedHint = ref<boolean>(false);
+    const hintedColors = ref<string[]>([]);
+    const paths = ref<PathMap>({});
+    const undoStack = ref<PathMap[]>([]);
+    const isSubmitting = ref<boolean>(false);
+    const victoryResult = ref<VerifiedRunResult | null>(null);
+    const powerSurgeTick = ref<number>(0);
 
     // Watch Replay state
-    const replayState = ref({
+    const replayState = ref<ReplayState>({
         active: false,
         loading: false,
         run: null,
@@ -84,29 +173,29 @@ export const useGameStore = defineStore('packetflow', () => {
     });
 
     // Technical Verifier Inspector logs
-    const inspectorLogs = ref([]);
-    const lastVerification = ref(null);
+    const inspectorLogs = ref<InspectorLogEntry[]>([]);
+    const lastVerification = ref<LastVerificationState | null>(null);
 
     // Level 13+ Endless Procedural Mode state
-    const endlessStage = ref(1);
-    const endlessStreak = ref(0);
-    const bestEndlessStreak = ref(Number(loadStorage(STORAGE_KEYS.bestEndless, '0')) || 0);
-    const endlessGridPref = ref(null); // null = auto scaling, or 5|6|7|8
-    const endlessToken = ref(null);
-    const endlessHintToken = ref(null);
-    const endlessGenerationMs = ref(null);
-    const generatingEndless = ref(false);
+    const endlessStage = ref<number>(1);
+    const endlessStreak = ref<number>(0);
+    const bestEndlessStreak = ref<number>(Number(loadStorage(STORAGE_KEYS.bestEndless, '0')) || 0);
+    const endlessGridPref = ref<number | null>(null); // null = auto scaling, or 5|6|7|8
+    const endlessToken = ref<string | null>(null);
+    const endlessHintToken = ref<string | null>(null);
+    const endlessGenerationMs = ref<number | null>(null);
+    const generatingEndless = ref<boolean>(false);
 
-    const isEndless = computed(() => currentLevel.value?.category === 'endless');
+    const isEndless = computed<boolean>(() => currentLevel.value?.category === 'endless');
 
-    let timerHandle = null;
-    let toastHandle = null;
-    let replayHandle = null;
-    let replayFrames = [];
+    let timerHandle: ReturnType<typeof setInterval> | null = null;
+    let toastHandle: ReturnType<typeof setTimeout> | null = null;
+    let replayHandle: ReturnType<typeof setInterval> | null = null;
+    let replayFrames: ReplayFrame[] = [];
 
     audioEngine.setEnabled(soundEnabled.value);
 
-    const progress = computed(() => {
+    const progress = computed<BoardProgress>(() => {
         if (!currentLevel.value) {
             return {
                 connectedCount: 0,
@@ -125,9 +214,11 @@ export const useGameStore = defineStore('packetflow', () => {
         );
     });
 
-    const activePaths = computed(() => (replayState.value.active ? replayState.value.paths : paths.value));
+    const activePaths = computed<PathMap>(() =>
+        replayState.value.active ? replayState.value.paths : paths.value
+    );
 
-    function applyThemeClass(nextTheme) {
+    function applyThemeClass(nextTheme: ThemeMode): void {
         if (typeof document === 'undefined') return;
         const root = document.documentElement;
         if (nextTheme === 'dark') {
@@ -137,13 +228,13 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    function toggleTheme() {
+    function toggleTheme(): void {
         theme.value = theme.value === 'dark' ? 'light' : 'dark';
         saveStorage(STORAGE_KEYS.theme, theme.value);
         applyThemeClass(theme.value);
     }
 
-    function toggleSound() {
+    function toggleSound(): void {
         soundEnabled.value = !soundEnabled.value;
         audioEngine.setEnabled(soundEnabled.value);
         saveStorage(STORAGE_KEYS.sound, String(soundEnabled.value));
@@ -152,13 +243,13 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    function setPlayerName(name) {
+    function setPlayerName(name: string): void {
         const cleaned = String(name || '').trim().slice(0, 40);
         playerName.value = cleaned || 'Guest Router';
         saveStorage(STORAGE_KEYS.playerName, playerName.value);
     }
 
-    function showToast(message, type = 'info') {
+    function showToast(message: string, type: ToastType = 'info'): void {
         toastMessage.value = message;
         toastType.value = type;
         if (toastHandle) clearTimeout(toastHandle);
@@ -167,7 +258,7 @@ export const useGameStore = defineStore('packetflow', () => {
         }, 3600);
     }
 
-    function markCompleted(shareCode) {
+    function markCompleted(shareCode: string): void {
         if (!shareCode) return;
         if (!completedCodes.value.includes(shareCode)) {
             completedCodes.value = [...completedCodes.value, shareCode];
@@ -175,16 +266,18 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    function recordInspectorLog(entry) {
-        const record = {
+    function recordInspectorLog(entry: Omit<InspectorLogEntry, 'id' | 'timestamp'>): void {
+        const record: InspectorLogEntry = {
             id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-            timestamp: new Date().toLocaleTimeString(locale.value === 'en' ? 'en-US' : 'id-ID', { hour12: false }),
+            timestamp: new Date().toLocaleTimeString(locale.value === 'en' ? 'en-US' : 'id-ID', {
+                hour12: false,
+            }),
             ...entry,
         };
         inspectorLogs.value = [record, ...inspectorLogs.value].slice(0, 20);
     }
 
-    function startTimer() {
+    function startTimer(): void {
         stopTimer();
         runStartedAt.value = performance.now();
         elapsedMs.value = 0;
@@ -195,52 +288,54 @@ export const useGameStore = defineStore('packetflow', () => {
         }, 100);
     }
 
-    function stopTimer() {
+    function stopTimer(): void {
         if (timerHandle) {
             clearInterval(timerHandle);
             timerHandle = null;
         }
     }
 
-    async function apiFetch(url, options = {}) {
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const headers = {
+    async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<ApiFetchResult<T>> {
+        const csrfToken =
+            document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const extraHeaders = (options.headers || {}) as Record<string, string>;
+        const headers: Record<string, string> = {
             Accept: 'application/json',
             ...(options.body ? { 'Content-Type': 'application/json' } : {}),
             ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
-            ...(options.headers || {}),
+            ...extraHeaders,
         };
 
         const response = await fetch(url, { ...options, headers });
-        let data = null;
+        let data: T;
         try {
-            data = await response.json();
+            data = (await response.json()) as T;
         } catch {
-            data = { message: t('toasts.invalidJson') };
+            data = { message: t('toasts.invalidJson') } as T;
         }
         return { ok: response.ok, status: response.status, data };
     }
 
-    async function loadCampaignLevels() {
-        const res = await apiFetch('/api/levels?category=campaign');
+    async function loadCampaignLevels(): Promise<void> {
+        const res = await apiFetch<LevelsListResponse>('/api/levels?category=campaign');
         if (res.ok) {
             campaignLevels.value = res.data.levels || [];
         }
     }
 
-    async function loadCommunityLevels() {
-        const res = await apiFetch('/api/levels?category=community');
+    async function loadCommunityLevels(): Promise<void> {
+        const res = await apiFetch<LevelsListResponse>('/api/levels?category=community');
         if (res.ok) {
             communityLevels.value = res.data.levels || [];
         }
     }
 
-    async function loadDaily() {
+    async function loadDaily(): Promise<void> {
         stopReplay();
         mode.value = 'daily';
         loadingLevel.value = true;
         try {
-            const res = await apiFetch('/api/levels/daily');
+            const res = await apiFetch<DailyResponse>('/api/levels/daily');
             if (res.ok) {
                 dailyMeta.value = { date: res.data.date, level: res.data.level };
                 currentLevel.value = res.data.level;
@@ -255,19 +350,24 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    async function selectLevel(shareCode, switchMode = null) {
+    async function selectLevel(shareCode: string, switchMode: GameMode | null = null): Promise<void> {
         stopReplay();
         if (switchMode) {
             mode.value = switchMode;
         }
         loadingLevel.value = true;
         try {
-            const res = await apiFetch(`/api/levels/${encodeURIComponent(shareCode)}`);
+            const res = await apiFetch<LevelDetailResponse>(
+                `/api/levels/${encodeURIComponent(shareCode)}`
+            );
             if (res.ok) {
                 currentLevel.value = res.data.level;
                 leaderboard.value = res.data.leaderboard || [];
                 if (!switchMode && res.data.level?.category) {
-                    mode.value = res.data.level.category;
+                    const cat = res.data.level.category;
+                    if (cat === 'campaign' || cat === 'daily' || cat === 'community') {
+                        mode.value = cat;
+                    }
                 }
                 resetBoardStateOnly();
                 await startRun();
@@ -279,7 +379,7 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    function resetBoardStateOnly() {
+    function resetBoardStateOnly(): void {
         paths.value = {};
         undoStack.value = [];
         movesCount.value = 0;
@@ -289,11 +389,11 @@ export const useGameStore = defineStore('packetflow', () => {
         elapsedMs.value = 0;
     }
 
-    async function startRun() {
+    async function startRun(): Promise<void> {
         if (!currentLevel.value) return;
         const code = currentLevel.value.share_code;
         const endpoint = `/api/levels/${code}/start`;
-        const res = await apiFetch(endpoint, { method: 'POST' });
+        const res = await apiFetch<StartRunResponse>(endpoint, { method: 'POST' });
         if (res.ok) {
             runToken.value = res.data.run_token;
             if (currentLevel.value) {
@@ -314,28 +414,29 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    function pushUndoSnapshot() {
+    function pushUndoSnapshot(): void {
         undoStack.value.push(clonePaths(paths.value));
         if (undoStack.value.length > 40) {
             undoStack.value.shift();
         }
     }
 
-    function applyPaths(nextPaths, countMove = false) {
+    function applyPaths(nextPaths: PathMap, countMove = false): void {
         paths.value = nextPaths;
         if (countMove) {
             movesCount.value += 1;
         }
     }
 
-    function undo() {
+    function undo(): void {
         if (replayState.value.active || victoryResult.value) return;
-        if (undoStack.value.length === 0) return;
-        paths.value = undoStack.value.pop();
+        const snapshot = undoStack.value.pop();
+        if (!snapshot) return;
+        paths.value = snapshot;
         audioEngine.playUndo();
     }
 
-    async function resetBoard() {
+    async function resetBoard(): Promise<void> {
         stopReplay();
         resetBoardStateOnly();
         audioEngine.playUndo();
@@ -346,7 +447,10 @@ export const useGameStore = defineStore('packetflow', () => {
         await startRun();
     }
 
-    async function startEndless(stage = 1, gridPref = endlessGridPref.value) {
+    async function startEndless(
+        stage = 1,
+        gridPref: number | null = endlessGridPref.value
+    ): Promise<void> {
         stopReplay();
         mode.value = 'campaign';
         generatingEndless.value = true;
@@ -354,13 +458,13 @@ export const useGameStore = defineStore('packetflow', () => {
         endlessGridPref.value = gridPref;
 
         const endpoint = '/api/endless/next';
-        const reqBody = {
+        const reqBody: { stage: number; grid_size?: number } = {
             stage: Math.max(1, Number(stage) || 1),
             ...(gridPref ? { grid_size: gridPref } : {}),
         };
 
         try {
-            const res = await apiFetch(endpoint, {
+            const res = await apiFetch<EndlessNextResponse>(endpoint, {
                 method: 'POST',
                 body: JSON.stringify(reqBody),
             });
@@ -379,13 +483,13 @@ export const useGameStore = defineStore('packetflow', () => {
             });
 
             if (res.ok && res.data?.level) {
-                endlessStage.value = res.data.level.stage;
+                endlessStage.value = res.data.level.stage ?? reqBody.stage;
                 currentLevel.value = res.data.level;
                 leaderboard.value = [];
-                endlessToken.value = res.data.endless_token;
-                endlessHintToken.value = res.data.hint_token;
-                endlessGenerationMs.value = res.data.generation_ms;
-                runToken.value = res.data.endless_token;
+                endlessToken.value = res.data.endless_token ?? null;
+                endlessHintToken.value = res.data.hint_token ?? null;
+                endlessGenerationMs.value = res.data.generation_ms ?? null;
+                runToken.value = res.data.endless_token ?? null;
                 resetBoardStateOnly();
                 startTimer();
             } else {
@@ -397,16 +501,16 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    async function nextEndlessStage() {
+    async function nextEndlessStage(): Promise<void> {
         await startEndless(endlessStage.value + 1, endlessGridPref.value);
     }
 
-    async function rerollEndlessMap(gridPref = endlessGridPref.value) {
+    async function rerollEndlessMap(gridPref: number | null = endlessGridPref.value): Promise<void> {
         await startEndless(endlessStage.value, gridPref);
         showToast(t('toasts.endlessRerolled', { stage: endlessStage.value }), 'info');
     }
 
-    async function requestHint() {
+    async function requestHint(): Promise<void> {
         if (!currentLevel.value || replayState.value.active || victoryResult.value) return;
         const exclude = [...new Set([...progress.value.connectedColors, ...hintedColors.value])];
         const endpoint = isEndless.value
@@ -416,7 +520,7 @@ export const useGameStore = defineStore('packetflow', () => {
             ? { hint_token: endlessHintToken.value, exclude_colors: exclude }
             : { exclude_colors: exclude };
 
-        const res = await apiFetch(endpoint, {
+        const res = await apiFetch<HintResponse>(endpoint, {
             method: 'POST',
             body: JSON.stringify(reqBody),
         });
@@ -427,7 +531,9 @@ export const useGameStore = defineStore('packetflow', () => {
             endpoint,
             status: res.status,
             ok: res.ok,
-            summary: res.ok ? `Revealed 1 path: ${res.data.hint?.color}` : res.data?.message || t('toasts.hintFailed'),
+            summary: res.ok
+                ? `Revealed 1 path: ${res.data.hint?.color}`
+                : res.data?.message || t('toasts.hintFailed'),
             request: { exclude_colors: exclude },
             response: res.data,
         });
@@ -442,16 +548,20 @@ export const useGameStore = defineStore('packetflow', () => {
 
             // Clear any conflicting cells in other colors before placing hint path
             const hintSet = new Set(path.map(([r, c]) => `${r},${c}`));
-            const bridges = new Set((currentLevel.value.board_config.bridges || []).map(([r, c]) => `${r},${c}`));
+            const bridges = new Set(
+                (currentLevel.value.board_config.bridges || []).map(([r, c]) => `${r},${c}`)
+            );
             const next = clonePaths(paths.value);
             for (const [otherColor, otherCoords] of Object.entries(next)) {
                 if (otherColor === color) continue;
-                const conflict = otherCoords.some(([r, c]) => hintSet.has(`${r},${c}`) && !bridges.has(`${r},${c}`));
+                const conflict = otherCoords.some(
+                    ([r, c]) => hintSet.has(`${r},${c}`) && !bridges.has(`${r},${c}`)
+                );
                 if (conflict) {
                     delete next[otherColor];
                 }
             }
-            next[color] = path.map(([r, c]) => [r, c]);
+            next[color] = path.map(([r, c]): GridPoint => [r, c]);
             paths.value = next;
             movesCount.value += 1;
             audioEngine.playHint();
@@ -463,8 +573,13 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    async function submitSolution() {
-        if (!currentLevel.value || isSubmitting.value || victoryResult.value || replayState.value.active) {
+    async function submitSolution(): Promise<void> {
+        if (
+            !currentLevel.value ||
+            isSubmitting.value ||
+            victoryResult.value ||
+            replayState.value.active
+        ) {
             return;
         }
         isSubmitting.value = true;
@@ -479,7 +594,10 @@ export const useGameStore = defineStore('packetflow', () => {
                   endless_token: endlessToken.value || 'missing',
                   player_name: playerName.value,
                   duration_ms: durationMs,
-                  moves_count: Math.max(movesCount.value, currentLevel.value.board_config.pairs.length),
+                  moves_count: Math.max(
+                      movesCount.value,
+                      currentLevel.value.board_config.pairs.length
+                  ),
                   used_hint: usedHint.value,
                   paths: paths.value,
               }
@@ -487,13 +605,16 @@ export const useGameStore = defineStore('packetflow', () => {
                   run_token: runToken.value || 'missing',
                   player_name: playerName.value,
                   duration_ms: durationMs,
-                  moves_count: Math.max(movesCount.value, currentLevel.value.board_config.pairs.length),
+                  moves_count: Math.max(
+                      movesCount.value,
+                      currentLevel.value.board_config.pairs.length
+                  ),
                   used_hint: usedHint.value,
                   paths: paths.value,
               };
 
         try {
-            const res = await apiFetch(endpoint, {
+            const res = await apiFetch<RunResult>(endpoint, {
                 method: 'POST',
                 body: JSON.stringify(payload),
             });
@@ -501,7 +622,13 @@ export const useGameStore = defineStore('packetflow', () => {
             lastVerification.value = {
                 ok: res.ok,
                 status: res.status,
-                data: res.data,
+                data: {
+                    status: res.data.status,
+                    message: res.data.message,
+                    verified: res.data.verified,
+                    checks: res.data.checks,
+                    verification: res.data.verification,
+                },
                 endpoint,
             };
 
@@ -518,8 +645,12 @@ export const useGameStore = defineStore('packetflow', () => {
                 response: res.data,
             });
 
-            if (res.ok && res.data.verified) {
-                victoryResult.value = res.data;
+            if (res.ok && res.data.verified && res.data.run) {
+                victoryResult.value = {
+                    ...res.data,
+                    verified: true,
+                    run: res.data.run,
+                };
                 if (endlessMode) {
                     endlessStreak.value += 1;
                     if (endlessStreak.value > bestEndlessStreak.value) {
@@ -550,14 +681,16 @@ export const useGameStore = defineStore('packetflow', () => {
      * Live Anti-Cheat Demo button inside Verifier Inspector:
      * Sends a deliberately tampered payload (forged token OR wall/diagonal cheat) to Laravel.
      */
-    async function simulateCheatSubmission(cheatType = 'wall_diagonal') {
+    async function simulateCheatSubmission(
+        cheatType: CheatSimulationType = 'wall_diagonal'
+    ): Promise<void> {
         if (!currentLevel.value) return;
         const endlessMode = isEndless.value;
         const code = currentLevel.value.share_code;
         const endpoint = endlessMode ? '/api/endless/submit' : `/api/levels/${code}/submit`;
         const pairs = currentLevel.value.board_config.pairs || [];
 
-        const fakePaths = {};
+        const fakePaths: PathMap = {};
         for (const p of pairs) {
             // Deliberate illegal teleport straight from start to end (fails orthogonal_steps)
             fakePaths[p.color] = [p.start, p.end];
@@ -577,7 +710,7 @@ export const useGameStore = defineStore('packetflow', () => {
             paths: fakePaths,
         };
 
-        const res = await apiFetch(endpoint, {
+        const res = await apiFetch<RunResult>(endpoint, {
             method: 'POST',
             body: JSON.stringify(payload),
         });
@@ -585,7 +718,13 @@ export const useGameStore = defineStore('packetflow', () => {
         lastVerification.value = {
             ok: res.ok,
             status: res.status,
-            data: res.data,
+            data: {
+                status: res.data.status,
+                message: res.data.message,
+                verified: res.data.verified,
+                checks: res.data.checks,
+                verification: res.data.verification,
+            },
             endpoint,
             simulatedCheat: cheatType,
         };
@@ -602,10 +741,16 @@ export const useGameStore = defineStore('packetflow', () => {
         });
 
         audioEngine.playBlocked();
-        showToast(t('toasts.antiCheatTriggered', { status: res.status, code: res.data?.status || 'REJECTED' }), 'info');
+        showToast(
+            t('toasts.antiCheatTriggered', {
+                status: res.status,
+                code: res.data?.status || 'REJECTED',
+            }),
+            'info'
+        );
     }
 
-    function updateCatalogStats(shareCode, stats) {
+    function updateCatalogStats(shareCode: string, stats?: LevelStats): void {
         if (!stats) return;
         for (const list of [campaignLevels.value, communityLevels.value]) {
             const found = list.find((l) => l.share_code === shareCode);
@@ -616,14 +761,14 @@ export const useGameStore = defineStore('packetflow', () => {
     }
 
     // Watch Replay logic
-    async function startReplay(runId) {
+    async function startReplay(runId: number): Promise<void> {
         stopReplay();
         replayState.value.loading = true;
         leaderboardModalOpen.value = false;
 
         try {
             const endpoint = `/api/runs/${runId}/replay`;
-            const res = await apiFetch(endpoint);
+            const res = await apiFetch<ReplayResponse>(endpoint);
 
             recordInspectorLog({
                 action: 'LOAD_REPLAY',
@@ -652,7 +797,7 @@ export const useGameStore = defineStore('packetflow', () => {
             replayFrames = [];
             const submitted = run.submitted_paths || {};
             const colorKeys = Object.keys(submitted);
-            const accumulator = {};
+            const accumulator: PathMap = {};
 
             for (const color of colorKeys) {
                 const coords = submitted[color] || [];
@@ -682,7 +827,7 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    function playReplayLoop() {
+    function playReplayLoop(): void {
         if (replayHandle) clearInterval(replayHandle);
         replayState.value.playing = true;
         replayHandle = setInterval(() => {
@@ -692,8 +837,10 @@ export const useGameStore = defineStore('packetflow', () => {
             const nextIdx = replayState.value.stepIndex + 1;
             if (nextIdx >= replayFrames.length) {
                 replayState.value.playing = false;
-                clearInterval(replayHandle);
-                replayHandle = null;
+                if (replayHandle) {
+                    clearInterval(replayHandle);
+                    replayHandle = null;
+                }
                 powerSurgeTick.value += 1;
                 audioEngine.playVictory();
                 return;
@@ -709,7 +856,7 @@ export const useGameStore = defineStore('packetflow', () => {
         }, 85);
     }
 
-    function toggleReplayPause() {
+    function toggleReplayPause(): void {
         if (!replayState.value.active) return;
         if (replayState.value.playing) {
             replayState.value.playing = false;
@@ -723,7 +870,7 @@ export const useGameStore = defineStore('packetflow', () => {
         }
     }
 
-    function stopReplay() {
+    function stopReplay(): void {
         if (replayHandle) {
             clearInterval(replayHandle);
             replayHandle = null;
@@ -740,9 +887,11 @@ export const useGameStore = defineStore('packetflow', () => {
         };
     }
 
-    async function publishBuiltLevel(payload) {
+    async function publishBuiltLevel(
+        payload: PublishLevelPayload
+    ): Promise<ApiFetchResult<PublishLevelResponse>> {
         const endpoint = '/api/levels';
-        const res = await apiFetch(endpoint, {
+        const res = await apiFetch<PublishLevelResponse>(endpoint, {
             method: 'POST',
             body: JSON.stringify(payload),
         });
@@ -750,7 +899,13 @@ export const useGameStore = defineStore('packetflow', () => {
         lastVerification.value = {
             ok: res.ok,
             status: res.status,
-            data: res.data,
+            data: {
+                status: res.data.status,
+                message: res.data.message,
+                published: res.data.published,
+                checks: res.data.checks,
+                verification: res.data.verification,
+            },
             endpoint,
         };
 
@@ -774,9 +929,15 @@ export const useGameStore = defineStore('packetflow', () => {
         return res;
     }
 
-    async function executeAdminReset({ password, scope = 'runs_only' }) {
+    async function executeAdminReset({
+        password,
+        scope = 'runs_only',
+    }: {
+        password: string;
+        scope?: ResetScope;
+    }): Promise<ApiFetchResult<AdminResetResponse>> {
         const endpoint = '/api/admin/reset';
-        const res = await apiFetch(endpoint, {
+        const res = await apiFetch<AdminResetResponse>(endpoint, {
             method: 'POST',
             body: JSON.stringify({ password, scope }),
         });
@@ -812,23 +973,24 @@ export const useGameStore = defineStore('packetflow', () => {
         return res;
     }
 
-    function selectNextCampaignLevel() {
+    function selectNextCampaignLevel(): void {
         if (!currentLevel.value) return;
         if (isEndless.value) {
-            nextEndlessStage();
+            void nextEndlessStage();
             return;
         }
         if (campaignLevels.value.length === 0) return;
-        const idx = campaignLevels.value.findIndex((l) => l.share_code === currentLevel.value.share_code);
+        const currentCode = currentLevel.value.share_code;
+        const idx = campaignLevels.value.findIndex((l) => l.share_code === currentCode);
         if (idx !== -1 && idx + 1 < campaignLevels.value.length) {
-            selectLevel(campaignLevels.value[idx + 1].share_code, 'campaign');
+            void selectLevel(campaignLevels.value[idx + 1].share_code, 'campaign');
         } else if (idx === campaignLevels.value.length - 1) {
             // Level 12 completed -> advance directly into Level 13 Endless Protocol!
-            startEndless(1);
+            void startEndless(1);
         }
     }
 
-    async function init(initialShareCode = null) {
+    async function init(initialShareCode: string | null = null): Promise<void> {
         applyThemeClass(theme.value);
         await Promise.all([loadCampaignLevels(), loadCommunityLevels()]);
 

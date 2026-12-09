@@ -8,6 +8,7 @@ use App\Services\FlowSolutionVerifier;
 use App\Services\ProceduralLevelGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class EndlessController extends Controller
 {
@@ -82,6 +83,15 @@ class EndlessController extends Controller
 
         $tokenCheck = $this->sessionService->verify($validated['endless_token']);
         if (! $tokenCheck['valid']) {
+            Log::channel('packetflow_json')->warning('anticheat.token_rejected', [
+                'event' => 'anticheat.token_rejected',
+                'mode' => 'endless',
+                'status' => 'TOKEN_REJECTED',
+                'reason' => $tokenCheck['reason'],
+                'path' => $request->path(),
+                'ip_hash' => hash('sha256', (string) $request->ip().'|'.(string) config('app.key')),
+            ]);
+
             return response()->json([
                 'verified' => false,
                 'status' => 'TOKEN_REJECTED',
@@ -97,6 +107,23 @@ class EndlessController extends Controller
 
         $verification = $this->verifier->verify($gridSize, $boardConfig, $validated['paths']);
         if (! $verification['valid']) {
+            $failedChecks = array_keys(array_filter(
+                $verification['checks'],
+                static fn (bool $passed): bool => ! $passed
+            ));
+
+            Log::channel('packetflow_json')->warning('anticheat.solution_rejected', [
+                'event' => 'anticheat.solution_rejected',
+                'mode' => 'endless',
+                'stage' => $stage,
+                'status' => 'SOLUTION_REJECTED',
+                'failed_checks' => $failedChecks,
+                'errors_count' => count($verification['errors']),
+                'first_error' => $verification['errors'][0] ?? null,
+                'path' => $request->path(),
+                'ip_hash' => hash('sha256', (string) $request->ip().'|'.(string) config('app.key')),
+            ]);
+
             return response()->json([
                 'verified' => false,
                 'status' => 'SOLUTION_REJECTED',

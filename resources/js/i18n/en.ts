@@ -1,4 +1,6 @@
-export default {
+import type { MessageSchema } from './id';
+
+const enMessages = {
     meta: {
         title: 'PacketFlow — Circuit Routing Puzzle & Anti-Cheat Verifier',
     },
@@ -235,4 +237,6 @@ export default {
         resetRejected: 'Reset rejected',
         publishFailed: 'Publish failed',
     },
-};
+} as const satisfies MessageSchema;
+
+export default enMessages;

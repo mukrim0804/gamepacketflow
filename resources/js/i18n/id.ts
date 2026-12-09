@@ -1,4 +1,12 @@
-export default {
+export type MessageTree = {
+    readonly [key: string]: string | MessageTree;
+};
+
+export type DeepStringSchema<T> = {
+    readonly [K in keyof T]: T[K] extends string ? string : DeepStringSchema<T[K]>;
+};
+
+const idMessages = {
     meta: {
         title: 'PacketFlow — Puzzle Routing Sirkuit & Verifikator Anti-Cheat',
     },
@@ -235,4 +243,8 @@ export default {
         resetRejected: 'Reset ditolak',
         publishFailed: 'Publikasi gagal',
     },
-};
+} as const;
+
+export type MessageSchema = DeepStringSchema<typeof idMessages>;
+
+export default idMessages;

@@ -1,25 +1,26 @@
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue';
 import { AlertTriangle, Eye, EyeOff, Lock, RotateCcw, Trash2, X } from 'lucide-vue-next';
 import { useGameStore } from '@/stores/gameStore';
 import { useI18n } from '@/i18n';
+import type { ResetScope } from '@/types/packetflow';
 
 const store = useGameStore();
 const { t } = useI18n();
 
-const password = ref('');
-const showPassword = ref(false);
-const scope = ref('runs_only'); // runs_only | factory_reset
-const submitting = ref(false);
-const errorMsg = ref('');
+const password = ref<string>('');
+const showPassword = ref<boolean>(false);
+const scope = ref<ResetScope>('runs_only');
+const submitting = ref<boolean>(false);
+const errorMsg = ref<string>('');
 
-function cleanUrlToHome() {
+function cleanUrlToHome(): void {
     if (typeof window !== 'undefined' && window.location.pathname === '/reset') {
         window.history.replaceState({}, '', '/');
     }
 }
 
-function closeModal() {
+function closeModal(): void {
     if (submitting.value) return;
     password.value = '';
     errorMsg.value = '';
@@ -27,7 +28,7 @@ function closeModal() {
     cleanUrlToHome();
 }
 
-async function handleSubmit() {
+async function handleSubmit(): Promise<void> {
     if (!password.value.trim()) {
         errorMsg.value = t('resetModal.errEmptyPassword');
         return;

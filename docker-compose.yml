@@ -1,0 +1,77 @@
+services:
+  app:
+    build:
+      context: .
+      target: app
+    restart: unless-stopped
+    env_file:
+      - .env.docker.example
+    environment:
+      APP_KEY: ${APP_KEY:-base64:UGFja2V0Rmxvd0RvY2tlckRldktleTMyQnl0ZXMwMDE=}
+      DB_CONNECTION: ${DB_CONNECTION:-pgsql}
+      DB_HOST: ${DB_HOST:-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_DATABASE: ${DB_DATABASE:-packetflow}
+      DB_USERNAME: ${DB_USERNAME:-packetflow}
+      DB_PASSWORD: ${DB_PASSWORD:-packetflow_secret}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - packetflow
+
+  nginx:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - app
+    networks:
+      - packetflow
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-packetflow}
+      POSTGRES_USER: ${DB_USERNAME:-packetflow}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-packetflow_secret}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-packetflow} -d ${DB_DATABASE:-packetflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - packetflow
+
+  mysql:
+    image: mysql:8.4
+    profiles: ["mysql"]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-packetflow}
+      MYSQL_USER: ${DB_USERNAME:-packetflow}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-packetflow_secret}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_secret}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - packetflow
+
+volumes:
+  pg_data:
+  mysql_data:
+
+networks:
+  packetflow:
+    driver: bridge

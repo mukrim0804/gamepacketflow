@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue';
 import { ShieldAlert, ShieldCheck, Terminal, X, CheckCircle2, XCircle, Bug, KeyRound } from 'lucide-vue-next';
 import { useGameStore } from '@/stores/gameStore';
@@ -6,13 +6,13 @@ import { useI18n } from '@/i18n';
 
 const store = useGameStore();
 const { t } = useI18n();
-const expandedLogId = ref(null);
+const expandedLogId = ref<string | null>(null);
 
-function toggleLog(id) {
+function toggleLog(id: string): void {
     expandedLogId.value = expandedLogId.value === id ? null : id;
 }
 
-function getCheckLabel(key) {
+function getCheckLabel(key: string): string {
     const translated = t(`inspector.checks.${key}`);
     return translated === `inspector.checks.${key}` ? key : translated;
 }
